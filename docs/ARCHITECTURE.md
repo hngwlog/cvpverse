@@ -1,6 +1,6 @@
 # Architecture and decisions
 
-Status: proposed M00 architecture; no application or infrastructure is implemented. Stack choices are project proposals in the [roadmap](./ROADMAP.md), not evidence of installed dependencies. Compatible versions and lockfile are deferred to M01.
+Status: M00 architecture remains proposed where noted; the M01 foundation implementation and pinned dependencies are recorded below. Later infrastructure and game features remain unimplemented.
 
 ## Boundaries and ownership
 
@@ -27,3 +27,9 @@ Feature flags for unready social modules, public UGC, messaging, economy rewards
 ## Delivery dependencies
 
 The [PRD](./PRD.md) describes the milestone dependency chain and the [roadmap](./ROADMAP.md) governs release gates. No public launch is implied by a working local build. References and permissions gate campus fidelity; safety operations and legal review gate external beta.
+
+## M01 foundation implementation
+
+The M01 scaffold uses pnpm workspaces `@cvpverse/web`, `@cvpverse/server` and `@cvpverse/shared`, with Node 22.15.0 and pnpm 10.10.0 pinned for CI. The lockfile records exact dependencies: React 19, Vite 6, Tailwind 4, Express 5, TypeScript 5 and Vitest 4. Phaser, Colyseus, Zustand, database and authentication are deferred until needed by their milestones.
+
+The shared package builds before consumers and exports the `/health` path, response type and runtime response guard. The API validates its host and port on startup and returns `{ "status": "ok" }`; the web app validates that response and displays connection state. Development uses a Vite proxy on `127.0.0.1:5173` to the API on `127.0.0.1:3001`. A production host must provide a same-origin `/health` reverse proxy. No deployment is configured. Root scripts and GitHub Actions run lint, typecheck, tests and builds; E2E is deferred to M02.
