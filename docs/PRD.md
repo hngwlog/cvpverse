@@ -1,6 +1,6 @@
 # CVPverse product requirements
 
-Status: M00 specification, pending maintainer review. CVPverse is an independent, community-made browser game inspired by THPT Chuyên Vĩnh Phúc; it is not an official school product and implies no endorsement.
+Status: M00 specification accepted by the maintainer. CVPverse is an independent, community-made browser game inspired by THPT Chuyên Vĩnh Phúc; it is not an official school product and implies no endorsement.
 
 ## Evidence and assumptions
 

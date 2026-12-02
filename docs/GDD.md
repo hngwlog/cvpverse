@@ -1,6 +1,6 @@
 # Game design specification
 
-Status: design proposal for M00, pending review. No real campus geometry is established. CVPverse is independent and not endorsed by the school.
+Status: M00 design specification accepted by the maintainer; design details remain proposals where noted. No real campus geometry is established. CVPverse is independent and not endorsed by the school.
 
 ## Experience and loop
 

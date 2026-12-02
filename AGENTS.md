@@ -22,3 +22,10 @@
 - Add/adjust tests for every new behavior. Prefer deterministic fixtures, mock external services explicitly and test failure paths. No production secrets in fixtures.
 - Add manual QA steps, changed files, commands/results, known limitations and migration/env instructions to `docs/qa/MXX.md` (use the current milestone ID). Keep `docs/ROADMAP.md` status accurate: implemented/pending manual QA, not accepted until maintainer confirms.
 - End with a concise report: scope, files, commands actually run, pass/fail, manual QA, blockers, proposed commit message. Stop after this milestone; no commit or push.
+
+## Multi-agent development
+- The main Codex session is Tech Lead and integration owner. Follow `docs/AGENT_WORKFLOW.md` and work on one milestone at a time.
+- Assign one implementation owner per file; avoid concurrent edits to shared files. Parallel read-only analysis is allowed. Avoid unnecessary nested delegation.
+- Perform independent QA after implementation and security review for sensitive features. The main agent integrates and verifies all results.
+- The maintainer performs manual acceptance and commits. Never automatically commit, push, or deploy.
+- On macOS, Apple Git and Command Line Tools work on the host, but the default sandbox may block access. Use narrowly scoped approved execution when needed. Do not repeatedly diagnose the confirmed issue, disable sandbox protection globally, reinstall development tools, or change global settings without maintainer approval.
