@@ -1,0 +1,29 @@
+# Architecture and decisions
+
+Status: proposed M00 architecture; no application or infrastructure is implemented. Stack choices are project proposals in the [roadmap](./ROADMAP.md), not evidence of installed dependencies. Compatible versions and lockfile are deferred to M01.
+
+## Boundaries and ownership
+
+Proposed pnpm workspace: `apps/web` (React, Vite, TypeScript, Tailwind and Zustand for UI; Phaser 3 for rendering), `apps/server` (Node.js, Express and Colyseus in one initial process), and `packages/shared` (versioned contracts, validation and domain types). React owns accessible interface and navigation; Phaser owns game rendering, with a narrow integration boundary. Domain logic stays independent of HTTP/WebSocket transport. Browser UI is Vietnamese; internal names are English.
+
+The client sends validated requests, never authoritative rewards or permissions. The server validates payload size, schema, rate and authorization; it owns multiplayer room membership, movement constraints, item ownership and rewards. Colyseus room state is ephemeral; PostgreSQL owns durable profiles, permissions and other persistent data. Supabase Auth and Storage are proposed, with server and database authorization including RLS where appropriate. Service credentials remain server-side. Temporary guest preferences may use local storage; they are not identity or authorization. Uploads require type and size validation; text is sanitized and unsafe HTML avoided. Admin actions require server-side authorization and audit records.
+
+Shared protocol contracts are runtime-validated at network boundaries and versioned with map manifests. Clients may predict/interpolate movement but the server resolves state. Local development uses deterministic fixtures; external DB/auth integration is separately tested with appropriate credentials. Redis is deferred until measured need. No schema, migration, secrets or deployment is created by M00.
+
+## Feature and trust boundaries
+
+Feature flags for unready social modules, public UGC, messaging, economy rewards and matching default off in production. A flag is necessary but never sufficient: server and database enforce role, age, membership, consent and resource permissions. Guest social access is read-only. Login, membership verification and age assurance are independent states; unknown eligibility denies restricted operations. Matching requires an additional safety and operational review. See [privacy and safety](./PRIVACY_AND_SAFETY.md).
+
+## Decision record
+
+| Decision | Rationale and consequences | Status |
+|---|---|---|
+| Top-down orthogonal 3/4 pixel art with Tiled JSON | Editable scenes and consistent collision/transition metadata; no assertion about real campus geometry. | Proposed |
+| Configurable 32px baseline | A practical starting scale, subject to art and mobile testing; assets must not depend on a fixed runtime size. | Provisional |
+| Shared protocol and runtime validation | Align client and server contracts while treating every network input as untrusted. | Proposed |
+| Deterministic local fixtures | Enable development without paid services or production data; real integrations need separate tests. | Proposed |
+| Data minimization | Store only necessary data and separate account, membership and age decisions; retention and assurance design require review. | Required principle; details open |
+
+## Delivery dependencies
+
+The [PRD](./PRD.md) describes the milestone dependency chain and the [roadmap](./ROADMAP.md) governs release gates. No public launch is implied by a working local build. References and permissions gate campus fidelity; safety operations and legal review gate external beta.
