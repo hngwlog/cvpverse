@@ -3,16 +3,21 @@
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.10.0",
-  "engines": { "node": ">=22.15.0 <23", "pnpm": ">=10.10.0 <11" },
+  "engines": {
+    "node": ">=22.15.0 <23",
+    "pnpm": ">=10.10.0 <11"
+  },
   "scripts": {
     "dev": "pnpm --filter @cvpverse/shared build && concurrently -k -n web,server 'pnpm --filter @cvpverse/web dev' 'pnpm --filter @cvpverse/server dev'",
     "lint": "eslint .",
     "typecheck": "pnpm --filter @cvpverse/shared build && pnpm -r --if-present typecheck",
     "test": "pnpm --filter @cvpverse/shared build && pnpm -r --if-present test",
-    "build": "pnpm -r --if-present build"
+    "build": "pnpm -r --if-present build",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@playwright/test": "^1.65.2",
     "concurrently": "9.1.2",
     "eslint": "10.16.0",
     "globals": "16.0.0",
