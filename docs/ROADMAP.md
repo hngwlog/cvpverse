@@ -1,0 +1,69 @@
+# CVPverse — Roadmap
+
+> Dù đi đâu, CVP vẫn là nhà. Independent community project; not an official school product.
+
+## How to use
+1. Copy this kit into a new repository named `cvpverse` (do not overwrite existing files without reviewing). Read AGENTS.md.
+2. Run one prompt in `docs/prompts/` at a time, in order. Each prompt is scoped to one reviewable commit; split further if the diff is too large.
+3. Run automated checks and manual QA. If any acceptance item fails, use `FIX_AND_REVIEW.md` before moving on.
+4. Review `git status`, `git diff`, stage only milestone changes, then commit using the suggested message. Mark acceptance after your own check, optionally in the same commit. Start a fresh Codex session for the next milestone.
+5. No public launch until M20 passes. M13–M19 may be feature-flagged off; M21 is optional and must remain disabled until safety prerequisites are verified.
+
+## Architecture decisions (proposal)
+- React + Vite + TypeScript + Tailwind CSS + Zustand for web UI; Phaser 3 for game rendering; orthogonal Tiled JSON, top-down 3/4 pixel art (32px tile baseline, configurable).
+- pnpm workspaces: `apps/web`, `apps/server`, `packages/shared`. Node.js + Express + Colyseus, same server process for HTTP and WebSocket initially. PostgreSQL with SQL migrations, Supabase Auth and Storage. Choose compatible stable versions and lock them in M01, document in architecture. Local dev uses fixtures; real DB auth integration tested separately. No paid dependencies required for local demo.
+- Server-authoritative room state, movement constraints, permissions, item ownership and rewards. Client predicts/interpolates movement as appropriate. PostgreSQL for persistent data; Colyseus rooms for ephemeral gameplay. No need for Redis until measured scaling requires it.
+- Browser-facing UI in Vietnamese; internal names in English. Asset provenance in `docs/ASSET_REGISTER.md`, map manifest/version, feature flags, testable shared contracts. Public campus overview only; avoid private interiors or restricted access details.
+- Guests may explore and play local games, not chat, post, upload, send gifts or access restricted areas. Authentication, school membership and age assurance are separate states. Collect minimum data; no real school IDs or exact DOB stored/displayed. Restricted features deny unknown age/eligibility. Start with adult-only closed beta if safe youth moderation is not ready.
+- All flags for public UGC, messaging, economy rewards, matching, etc. off in production until reviewed. No real-money transactions. No monetization or gambling mechanics in initial scope.
+
+## Milestones
+
+| ID | Module | Primary visible result | Suggested commit | Status |
+|---|---|---|---|---|
+| M00 | Product specification | PRD, GDD and architecture | `docs: define CVPverse product and architecture` | Not started |
+| M01 | Foundation and monorepo | Running web + API skeleton | `chore: initialize CVPverse monorepo` | Not started |
+| M02 | Brand and responsive shell | Landing, onboarding shell, navigation | `feat(web): build CVPverse responsive application shell` | Not started |
+| M03 | Single-player game core | Controllable avatar in dev map | `feat(game): add Phaser runtime and player movement` | Not started |
+| M04 | Campus map pipeline | Editable Tiled dev map + map validation | `feat(map): establish Tiled campus asset pipeline` | Not started |
+| M05 | CVP exterior fidelity | Real-inspired outdoor campus | `feat(map): recreate verified CVP campus exterior` | Not started |
+| M06 | Rooms and transitions | Public interior scenes and classroom templates | `feat(game): add campus rooms and scene transitions` | Not started |
+| M07 | Character customization | Original CVP avatar builder | `feat(avatar): add customizable student characters` | Not started |
+| M08 | Identity presentation | Downloadable CVPverse virtual card | `feat(profile): add virtual student card and onboarding` | Not started |
+| M09 | Database and authentication | Google/email sign-in + persistent private profile | `feat(auth): add Supabase authentication and persistent profiles` | Not started |
+| M10 | Realtime rooms | Two browsers see each other | `feat(multiplayer): synchronize authoritative campus rooms` | Not started |
+| M11 | Safety and administration | Reports, blocks and role-based admin | `feat(safety): establish moderation and access controls` | Not started |
+| M12 | Chat and friend groups | Realtime room chat and friend interactions | `feat(social): add moderated chat and friend connections` | Not started |
+| M13 | Class communities | Class hub and controlled chalkboard | `feat(community): add class hubs and shared chalkboards` | Not started |
+| M14 | Memories and album | Class album, time capsule, memory wall | `feat(memories): add private albums and time capsules` | Not started |
+| M15 | First minigame | Campus football keep-up challenge | `feat(games): add football minigame and score validation` | Not started |
+| M16 | Virtual rewards and shop | Coin balance, inventory, gifting | `feat(economy): add virtual coin ledger and cosmetic shop` | Not started |
+| M17 | Events and confessions | Moderated notice board and events | `feat(community): add moderated announcements and events` | Not started |
+| M18 | CVP identity and exploration | Landmark quests, clubs, hall of fame | `feat(cvp): add heritage quests and community showcases` | Not started |
+| M19 | Quality and beta readiness | Reliable staging release candidate | `test: harden CVPverse for closed beta` | Not started |
+| M20 | Staging and closed beta | Deployable staging configuration | `chore(deploy): prepare CVPverse closed beta release` | Not started |
+| M21 | Optional CVP Connect matching | Opt-in safe matching | `feat(connect): add consent-based matching behind feature flag` | Not started |
+| M22 | Release polish and future expansion | Seasonal content and production-ready release checklist | `feat(polish): refine campus experience and release controls` | Not started |
+
+## Release gates
+- Local MVP: M00–M08 (M05 fidelity cannot pass without approved references). No backend account or social functionality promised.
+- Closed multiplayer prototype: M09–M12; production chat still gated.
+- Feature-complete beta candidate: M13–M19, modules may remain disabled if not safe or ready.
+- Closed staging beta: M20 only after M19 and human review.
+- Optional matching: M21, separately reviewed and default OFF.
+- Public launch: M22 plus explicit approval and real operational review, no fixed date assumed.
+
+## QA commands after scaffold
+```sh
+pnpm install --frozen-lockfile
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+pnpm test:e2e # after M02
+pnpm dev
+```
+Use configured local services and test fixtures; real external tests require credentials. Record commands unavailable or skipped. Review `git diff --check`, `git status --short`, `git diff`, and `git diff --cached` after staging.
+
+## Asset gate
+Before M05, provide approved public-campus overview and landmark references with permission; before M07/M08, provide approved uniform/card references with personal details redacted. No official marks or impersonation. If missing, continue only with clearly labeled placeholders and record fidelity as pending; you may defer M05 authenticity sign-off and work on generic engine features. Do not silently mark M05 complete.
