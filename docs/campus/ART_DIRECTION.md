@@ -1,0 +1,5 @@
+# Chỉ đạo mỹ thuật
+
+Pixel art gốc, orthogonal 3/4, silhouette rõ ở kích thước chơi, khối sáng và bóng bậc thang nhất quán, không làm mờ hoặc giả 3D. Ưu tiên nhịp mặt đứng hiện đại sáng, sắc xanh lam–lục, cây và địa hình bậc; tách nhân vật khỏi nền bằng tương phản và đường đi dễ đọc. Đây là giả định cần đối chiếu ảnh được duyệt, không phải xác nhận màu thực tế. Không vẽ huy hiệu, đồng phục, người nhận diện hay tên trường như dấu hiệu chính thức.
+
+Màu tham chiếu giao diện dự án: xanh #234b78, xanh trời #83b6dd, ngà #f7f5ec, xanh cây #739a79, nắng #e9c583; dùng làm điểm xuất phát, không coi là thương hiệu trường. Giữ ánh sáng cùng hướng, alpha sạch, pixel sắc và chi tiết đủ thưa cho viewport mobile. UI React và chữ tiếng Việt dễ đọc nằm ngoài hình Phaser; không gắn chữ nhỏ không đọc được trong texture. Cảnh hero M02.1 là hư cấu, không phải nguồn campus. Từng asset và nguồn chưa được duyệt; không dùng ảnh nguồn làm texture. Kiểm tra tương phản avatar, HUD, depth, lối đi và reduced motion trên desktop/mobile. Xem [prompt](./IMAGE_GENERATION_PROMPTS.md) và [manifest](./ASSET_MANIFEST.md).
