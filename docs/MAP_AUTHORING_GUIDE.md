@@ -12,3 +12,7 @@ M04 chỉ cung cấp hạ tầng và cảnh giả tưởng; đây không phải 
 6. Lưu trực tiếp dưới dạng JSON Tiled, với tileset nhúng và dữ liệu tile dạng mảng số không nén. Giữ các đường dẫn ảnh tương đối. Chạy `pnpm validate:maps` từ thư mục gốc, rồi `pnpm dev` và vào Game Mode để kiểm tra kết quả. Thử thay điểm spawn hoặc vị trí object, lưu, tải lại và xác nhận thay đổi; hoàn tác chỉnh sửa thử trước khi bàn giao.
 
 Để thêm bản đồ hoặc ảnh, đặt JSON và PNG vào các thư mục tương ứng; runtime và lệnh kiểm tra tự phát hiện chúng. `mapId` phải trùng tên file JSON không có đuôi. Đặt tên spawn và đích portal nhất quán, rồi chạy kiểm tra. Không cần thay logic vẽ hay di chuyển. Các thay đổi cấu trúc format cần nâng phiên bản và cập nhật validator, hướng dẫn và kiểm thử cùng nhau. Khi chuyển tài liệu tham khảo công khai đã được phép thành bản đồ ở milestone sau, ghi nguồn, quyền, tỉ lệ và lựa chọn tọa độ trong sổ tài sản; duyệt thủ công độ trung thực và phạm vi công khai trước khi tuyên bố xác thực.
+
+## Asset campus ứng viên
+
+Xem [quy trình M05.2](./campus/ASSET_WORKFLOW.md) để xử lý artwork gốc ngoài runtime, kiểm tra PNG và phê duyệt trước khi tích hợp. Công cụ không đổi định dạng map hoặc tạo collision.

@@ -1,0 +1,1325 @@
+{
+  "pack": "CVPverse M05.2",
+  "date": "2026-12-03",
+  "approval": {
+    "status": "approved-for-integration",
+    "by": "CVPverse maintainer",
+    "date": "2026-12-03"
+  },
+  "campus_current_condition": "unverified",
+  "provenance": "Original procedural pixel art by Codex using Python/Pillow. No image model, prompts or photographic textures. Historical design references only.",
+  "sources": {
+    "R1": "https://vienkientruc.vn/truong-thpt-chuyen-vinh-phuc-tp-vinh-yen/",
+    "R2": "https://www.tapchikientruc.com.vn/cuoc-thi/truong-thpt-chuyen-vinh-phuc-giai-vang-giai-thuong-kien-truc-quoc-gia-2021.html"
+  },
+  "assets": [
+    {
+      "id": "terrain_grass",
+      "frame_size": [
+        32,
+        32
+      ],
+      "sheet": "tilesets/terrain-grass.png",
+      "layer": "Ground",
+      "alpha": "O",
+      "anchor": [
+        0,
+        0
+      ],
+      "anchor_mode": "tile-grid",
+      "reference_ids": [
+        "R1"
+      ],
+      "status": "stylized approximation",
+      "frames": [
+        {
+          "name": "meadow",
+          "local_id": 0,
+          "file": "raw/terrain_grass/meadow.png",
+          "sha256": "d8f1900f5dd9033c0c022aed74c8b13195ac6fcad6998d1b7d700583901b0a71"
+        },
+        {
+          "name": "meadow-alt",
+          "local_id": 1,
+          "file": "raw/terrain_grass/meadow-alt.png",
+          "sha256": "540d7088121f1b1930ca1e7699e18104f7412b70b8c80a0f84f4014d82c1a722"
+        }
+      ],
+      "tileset": {
+        "firstgid": 1,
+        "name": "terrain-grass",
+        "tilewidth": 32,
+        "tileheight": 32,
+        "tilecount": 2,
+        "columns": 2,
+        "image": "../tilesets/terrain-grass.png",
+        "imagewidth": 64,
+        "imageheight": 32,
+        "margin": 0,
+        "spacing": 0
+      }
+    },
+    {
+      "id": "terrain_soil",
+      "frame_size": [
+        32,
+        32
+      ],
+      "sheet": "tilesets/terrain-soil.png",
+      "layer": "Ground",
+      "alpha": "O",
+      "anchor": [
+        0,
+        0
+      ],
+      "anchor_mode": "tile-grid",
+      "reference_ids": [
+        "R1"
+      ],
+      "status": "stylized approximation",
+      "frames": [
+        {
+          "name": "grass-lip",
+          "local_id": 0,
+          "file": "raw/terrain_soil/grass-lip.png",
+          "sha256": "9146bdedd266c7b12fac07f9c9b46c841e887821d64584680d4d25a869e997fd"
+        }
+      ],
+      "tileset": {
+        "firstgid": 3,
+        "name": "terrain-soil",
+        "tilewidth": 32,
+        "tileheight": 32,
+        "tilecount": 1,
+        "columns": 1,
+        "image": "../tilesets/terrain-soil.png",
+        "imagewidth": 32,
+        "imageheight": 32,
+        "margin": 0,
+        "spacing": 0
+      }
+    },
+    {
+      "id": "path_paving",
+      "frame_size": [
+        32,
+        32
+      ],
+      "sheet": "tilesets/path-paving.png",
+      "layer": "Paths",
+      "alpha": "O",
+      "anchor": [
+        0,
+        0
+      ],
+      "anchor_mode": "tile-grid",
+      "reference_ids": [
+        "R1"
+      ],
+      "status": "stylized approximation",
+      "frames": [
+        {
+          "name": "isolated",
+          "local_id": 0,
+          "file": "raw/path_paving/isolated.png",
+          "sha256": "f3b3ab1c93f840977a204500e4d9ead15b7ca44a418a6b9be9975d610bb3373d"
+        },
+        {
+          "name": "n",
+          "local_id": 1,
+          "file": "raw/path_paving/n.png",
+          "sha256": "860285d0369e444ea833a128f4fa468546ec08361a8d1f6721ca4b4422b46fee"
+        },
+        {
+          "name": "e",
+          "local_id": 2,
+          "file": "raw/path_paving/e.png",
+          "sha256": "60109f7e1cbd98de25a442159d282adc2f2eb4b81e5f5338a044f6d2770620f1"
+        },
+        {
+          "name": "ne",
+          "local_id": 3,
+          "file": "raw/path_paving/ne.png",
+          "sha256": "8141a61d18f079db539adb1a31fb01e6ad5b36935a178c9ce9c5b0936d60f377"
+        },
+        {
+          "name": "s",
+          "local_id": 4,
+          "file": "raw/path_paving/s.png",
+          "sha256": "a297f6c6590d58e3f3b5230683c7b919936371f9f06f5bd31b506a5b730c0019"
+        },
+        {
+          "name": "ns",
+          "local_id": 5,
+          "file": "raw/path_paving/ns.png",
+          "sha256": "5d4b864436d65dcf32cac6c117f422f8f022b63939777c32b670e70d6e53cfef"
+        },
+        {
+          "name": "es",
+          "local_id": 6,
+          "file": "raw/path_paving/es.png",
+          "sha256": "8c429a9ecfdd1b98116483c7ecb172586f28b8544f491b5d80fa2e29b73358ba"
+        },
+        {
+          "name": "nes",
+          "local_id": 7,
+          "file": "raw/path_paving/nes.png",
+          "sha256": "20b8f22b031eab7fb0fed78f4792b34baa803a6e51ac4fc3872ac1201359c028"
+        },
+        {
+          "name": "w",
+          "local_id": 8,
+          "file": "raw/path_paving/w.png",
+          "sha256": "5459bf25495b60c3596d765c449a622a30a93ba2a153e92484bfbe79023eb2b8"
+        },
+        {
+          "name": "nw",
+          "local_id": 9,
+          "file": "raw/path_paving/nw.png",
+          "sha256": "436e7d41e7fd33eaab9dc1b137d472613e84294ba7bf978647d3c5eb48a40f03"
+        },
+        {
+          "name": "ew",
+          "local_id": 10,
+          "file": "raw/path_paving/ew.png",
+          "sha256": "9062de8fa282da160d9b817162a69a6d44c646278f96254a5969beaf11413b33"
+        },
+        {
+          "name": "new",
+          "local_id": 11,
+          "file": "raw/path_paving/new.png",
+          "sha256": "02208141eff89ffb30fe34af62f048ab962b408c8b3f6bcba8f44e612dd6ae00"
+        },
+        {
+          "name": "sw",
+          "local_id": 12,
+          "file": "raw/path_paving/sw.png",
+          "sha256": "d1745703fd2f094a8871fedda0e190096aa86e9a6682010276fb12d3088c931c"
+        },
+        {
+          "name": "nsw",
+          "local_id": 13,
+          "file": "raw/path_paving/nsw.png",
+          "sha256": "48994fd35c40514b313f86528fb7318c380ff97cea4b8094f6aeb0a0966fec1c"
+        },
+        {
+          "name": "esw",
+          "local_id": 14,
+          "file": "raw/path_paving/esw.png",
+          "sha256": "b5733c0fa72b4dd1a85a604f048ff384b1ef3b07b066bc0b9e6aed13a9b09f2f"
+        },
+        {
+          "name": "nesw",
+          "local_id": 15,
+          "file": "raw/path_paving/nesw.png",
+          "sha256": "34d4adc987cfd5f0bd12bb767da3516ca9ce0371d3edd07a6abdb147ac11cb84"
+        }
+      ],
+      "tileset": {
+        "firstgid": 4,
+        "name": "path-paving",
+        "tilewidth": 32,
+        "tileheight": 32,
+        "tilecount": 16,
+        "columns": 4,
+        "image": "../tilesets/path-paving.png",
+        "imagewidth": 128,
+        "imageheight": 128,
+        "margin": 0,
+        "spacing": 0
+      }
+    },
+    {
+      "id": "path_steps",
+      "frame_size": [
+        32,
+        32
+      ],
+      "sheet": "tilesets/path-steps.png",
+      "layer": "Paths",
+      "alpha": "O",
+      "anchor": [
+        0,
+        0
+      ],
+      "anchor_mode": "tile-grid",
+      "reference_ids": [
+        "R1",
+        "R2"
+      ],
+      "status": "stylized approximation",
+      "frames": [
+        {
+          "name": "horizontal",
+          "local_id": 0,
+          "file": "raw/path_steps/horizontal.png",
+          "sha256": "080b574e266f82ba6a70df15ad9f0df55c4025fed8d4f64a4b4691fcc4f236e4"
+        },
+        {
+          "name": "vertical",
+          "local_id": 1,
+          "file": "raw/path_steps/vertical.png",
+          "sha256": "aba72bf46631323ba0f9d5f2756ba714b4623b6077e95ed6e7a333bbc6723cd1"
+        }
+      ],
+      "tileset": {
+        "firstgid": 20,
+        "name": "path-steps",
+        "tilewidth": 32,
+        "tileheight": 32,
+        "tilecount": 2,
+        "columns": 2,
+        "image": "../tilesets/path-steps.png",
+        "imagewidth": 64,
+        "imageheight": 32,
+        "margin": 0,
+        "spacing": 0
+      }
+    },
+    {
+      "id": "academic_bay",
+      "frame_size": [
+        64,
+        96
+      ],
+      "sheet": "tilesets/academic-bay.png",
+      "layer": "Objects",
+      "alpha": "A",
+      "anchor": [
+        0,
+        96
+      ],
+      "anchor_mode": "bottom-left",
+      "reference_ids": [
+        "R1"
+      ],
+      "status": "stylized approximation",
+      "frames": [
+        {
+          "name": "three-storey-bay",
+          "local_id": 0,
+          "file": "raw/academic_bay/three-storey-bay.png",
+          "sha256": "7ae5f358f4c02e69f9a1de02fb458be5e3bb5aae49688859679c1d4957e3dc9a"
+        }
+      ],
+      "tileset": {
+        "firstgid": 22,
+        "name": "academic-bay",
+        "tilewidth": 64,
+        "tileheight": 96,
+        "tilecount": 1,
+        "columns": 1,
+        "image": "../tilesets/academic-bay.png",
+        "imagewidth": 64,
+        "imageheight": 96,
+        "margin": 0,
+        "spacing": 0,
+        "objectalignment": "bottomleft"
+      }
+    },
+    {
+      "id": "academic_end",
+      "frame_size": [
+        64,
+        96
+      ],
+      "sheet": "tilesets/academic-end.png",
+      "layer": "Objects",
+      "alpha": "A",
+      "anchor": [
+        0,
+        96
+      ],
+      "anchor_mode": "bottom-left",
+      "reference_ids": [
+        "R1"
+      ],
+      "status": "stylized approximation",
+      "frames": [
+        {
+          "name": "left-end",
+          "local_id": 0,
+          "file": "raw/academic_end/left-end.png",
+          "sha256": "855b0701a5172347c0ffddd53db5594cd0253f34473a7ef58bfca728a81e3ab8"
+        },
+        {
+          "name": "right-end",
+          "local_id": 1,
+          "file": "raw/academic_end/right-end.png",
+          "sha256": "cd1a63fcb9b8727dd98258a6e8b0df1fc19a3809ba73197158ceb7e661320a01"
+        }
+      ],
+      "tileset": {
+        "firstgid": 23,
+        "name": "academic-end",
+        "tilewidth": 64,
+        "tileheight": 96,
+        "tilecount": 2,
+        "columns": 2,
+        "image": "../tilesets/academic-end.png",
+        "imagewidth": 128,
+        "imageheight": 96,
+        "margin": 0,
+        "spacing": 0,
+        "objectalignment": "bottomleft"
+      }
+    },
+    {
+      "id": "main_entry",
+      "frame_size": [
+        128,
+        96
+      ],
+      "sheet": "tilesets/main-entry.png",
+      "layer": "Objects",
+      "alpha": "A",
+      "anchor": [
+        0,
+        96
+      ],
+      "anchor_mode": "bottom-left",
+      "reference_ids": [
+        "R1",
+        "R2"
+      ],
+      "status": "stylized approximation",
+      "frames": [
+        {
+          "name": "columned-canopy",
+          "local_id": 0,
+          "file": "raw/main_entry/columned-canopy.png",
+          "sha256": "11d6397729eddd199541e622499ff9f3fe9fe1015dba89cb2dd85ab15b473599"
+        }
+      ],
+      "tileset": {
+        "firstgid": 25,
+        "name": "main-entry",
+        "tilewidth": 128,
+        "tileheight": 96,
+        "tilecount": 1,
+        "columns": 1,
+        "image": "../tilesets/main-entry.png",
+        "imagewidth": 128,
+        "imageheight": 96,
+        "margin": 0,
+        "spacing": 0,
+        "objectalignment": "bottomleft"
+      }
+    },
+    {
+      "id": "hall_bay",
+      "frame_size": [
+        64,
+        96
+      ],
+      "sheet": "tilesets/hall-bay.png",
+      "layer": "Objects",
+      "alpha": "A",
+      "anchor": [
+        0,
+        96
+      ],
+      "anchor_mode": "bottom-left",
+      "reference_ids": [
+        "R1"
+      ],
+      "status": "stylized approximation",
+      "frames": [
+        {
+          "name": "solid-auditorium",
+          "local_id": 0,
+          "file": "raw/hall_bay/solid-auditorium.png",
+          "sha256": "ac2047343e7d87b2ea3afee97451e6d42066c55576c2b5aafd9e7965a357c09a"
+        }
+      ],
+      "tileset": {
+        "firstgid": 26,
+        "name": "hall-bay",
+        "tilewidth": 64,
+        "tileheight": 96,
+        "tilecount": 1,
+        "columns": 1,
+        "image": "../tilesets/hall-bay.png",
+        "imagewidth": 64,
+        "imageheight": 96,
+        "margin": 0,
+        "spacing": 0,
+        "objectalignment": "bottomleft"
+      }
+    },
+    {
+      "id": "residential_dining",
+      "frame_size": [
+        64,
+        96
+      ],
+      "sheet": "tilesets/residential-dining.png",
+      "layer": "Objects",
+      "alpha": "A",
+      "anchor": [
+        0,
+        96
+      ],
+      "anchor_mode": "bottom-left",
+      "reference_ids": [
+        "R1"
+      ],
+      "status": "stylized approximation",
+      "frames": [
+        {
+          "name": "generic-exterior",
+          "local_id": 0,
+          "file": "raw/residential_dining/generic-exterior.png",
+          "sha256": "c5a44f0282acaa7e75c3c915a7087d6ec0324086775afacd2e9d32cfb3adfb53"
+        }
+      ],
+      "tileset": {
+        "firstgid": 27,
+        "name": "residential-dining",
+        "tilewidth": 64,
+        "tileheight": 96,
+        "tilecount": 1,
+        "columns": 1,
+        "image": "../tilesets/residential-dining.png",
+        "imagewidth": 64,
+        "imageheight": 96,
+        "margin": 0,
+        "spacing": 0,
+        "objectalignment": "bottomleft"
+      }
+    },
+    {
+      "id": "library_pier",
+      "frame_size": [
+        64,
+        96
+      ],
+      "sheet": "tilesets/library-pier.png",
+      "layer": "Objects",
+      "alpha": "A",
+      "anchor": [
+        0,
+        96
+      ],
+      "anchor_mode": "bottom-left",
+      "reference_ids": [
+        "R1"
+      ],
+      "status": "stylized approximation",
+      "frames": [
+        {
+          "name": "left-abutment",
+          "local_id": 0,
+          "file": "raw/library_pier/left-abutment.png",
+          "sha256": "d5197108ddd1a136561267df4c830aab69c7df8b479ce72b423098a82a782a1d"
+        },
+        {
+          "name": "right-abutment",
+          "local_id": 1,
+          "file": "raw/library_pier/right-abutment.png",
+          "sha256": "0fbfeaa1af3343412a99f9152c96abf50a7513c8f8e61ebdd13164204d891acf"
+        }
+      ],
+      "tileset": {
+        "firstgid": 28,
+        "name": "library-pier",
+        "tilewidth": 64,
+        "tileheight": 96,
+        "tilecount": 2,
+        "columns": 2,
+        "image": "../tilesets/library-pier.png",
+        "imagewidth": 128,
+        "imageheight": 96,
+        "margin": 0,
+        "spacing": 0,
+        "objectalignment": "bottomleft"
+      }
+    },
+    {
+      "id": "library_curve",
+      "frame_size": [
+        64,
+        64
+      ],
+      "sheet": "tilesets/library-curve.png",
+      "layer": "Objects",
+      "alpha": "A",
+      "anchor": [
+        0,
+        64
+      ],
+      "anchor_mode": "bottom-left",
+      "reference_ids": [
+        "R1"
+      ],
+      "status": "stylized approximation",
+      "frames": [
+        {
+          "name": "rise",
+          "local_id": 0,
+          "file": "raw/library_curve/rise.png",
+          "sha256": "fc73331a2f53ce04562031e2344fbd840fbe7d5a4f3f6dd2795247dabc32adc9"
+        },
+        {
+          "name": "crown",
+          "local_id": 1,
+          "file": "raw/library_curve/crown.png",
+          "sha256": "d99d87f9ebe5e3425a5fabdc2f4e98fef0ac346a05d11c15dba2c0a153db3331"
+        },
+        {
+          "name": "fall",
+          "local_id": 2,
+          "file": "raw/library_curve/fall.png",
+          "sha256": "ad3ccb149d9af23823769a83cb87b4b6414b0ff64eda1a603bfd7bee9c64f426"
+        }
+      ],
+      "tileset": {
+        "firstgid": 30,
+        "name": "library-curve",
+        "tilewidth": 64,
+        "tileheight": 64,
+        "tilecount": 3,
+        "columns": 3,
+        "image": "../tilesets/library-curve.png",
+        "imagewidth": 192,
+        "imageheight": 64,
+        "margin": 0,
+        "spacing": 0,
+        "objectalignment": "bottomleft"
+      }
+    },
+    {
+      "id": "water_fill",
+      "frame_size": [
+        32,
+        32
+      ],
+      "sheet": "tilesets/water-fill.png",
+      "layer": "Ground",
+      "alpha": "O",
+      "anchor": [
+        0,
+        0
+      ],
+      "anchor_mode": "tile-grid",
+      "reference_ids": [
+        "R1"
+      ],
+      "status": "stylized approximation",
+      "frames": [
+        {
+          "name": "calm",
+          "local_id": 0,
+          "file": "raw/water_fill/calm.png",
+          "sha256": "13553a4ececab5e831ca4b253b1e44338ea2466ed55cfdf3aa888453a9b2b0f6"
+        },
+        {
+          "name": "calm-alt",
+          "local_id": 1,
+          "file": "raw/water_fill/calm-alt.png",
+          "sha256": "202cd7c9e294f194e5b6748f67ad8df9725d69e6dba7ca7e7d5e0a727460ebc7"
+        }
+      ],
+      "tileset": {
+        "firstgid": 33,
+        "name": "water-fill",
+        "tilewidth": 32,
+        "tileheight": 32,
+        "tilecount": 2,
+        "columns": 2,
+        "image": "../tilesets/water-fill.png",
+        "imagewidth": 64,
+        "imageheight": 32,
+        "margin": 0,
+        "spacing": 0
+      }
+    },
+    {
+      "id": "pond_edge",
+      "frame_size": [
+        32,
+        32
+      ],
+      "sheet": "tilesets/pond-edge.png",
+      "layer": "Paths",
+      "alpha": "T",
+      "anchor": [
+        0,
+        0
+      ],
+      "anchor_mode": "tile-grid",
+      "reference_ids": [
+        "R1"
+      ],
+      "status": "stylized approximation",
+      "frames": [
+        {
+          "name": "r1c1",
+          "local_id": 0,
+          "file": "raw/pond_edge/r1c1.png",
+          "sha256": "470cecbf0db4a34c0581264601cf1407024347dafdfb1f37814236b14667bffb"
+        },
+        {
+          "name": "r1c2",
+          "local_id": 1,
+          "file": "raw/pond_edge/r1c2.png",
+          "sha256": "1909128968cdbe354c77a387692775bea3b9d3223be7c2f41ffedf75892cafdc"
+        },
+        {
+          "name": "r1c3",
+          "local_id": 2,
+          "file": "raw/pond_edge/r1c3.png",
+          "sha256": "1a9f230e751820b3d07ddc22304809fca3dbec2b336051c9b28b87043eb4b5c9"
+        },
+        {
+          "name": "r1c4",
+          "local_id": 3,
+          "file": "raw/pond_edge/r1c4.png",
+          "sha256": "b1c25fbc48ae6a819e7d65eed48a6fc73f5604f67c1f7a393538144fb3e2234a"
+        },
+        {
+          "name": "r2c1",
+          "local_id": 4,
+          "file": "raw/pond_edge/r2c1.png",
+          "sha256": "a9a4f6c71a2b9d24aa1bf37c9237adec3ca5b7c49cfabd6da147f13a1418862a"
+        },
+        {
+          "name": "r2c4",
+          "local_id": 5,
+          "file": "raw/pond_edge/r2c4.png",
+          "sha256": "1c55a9df49af83ba7972a47644ffa4e62e6b5ea8c5256ca1bca41718aff7e10b"
+        },
+        {
+          "name": "r3c1",
+          "local_id": 6,
+          "file": "raw/pond_edge/r3c1.png",
+          "sha256": "afcc370e87614db5065844c4d2412d9c5ac7fe4ac6a37d2eb391636f41ee41ad"
+        },
+        {
+          "name": "r3c4",
+          "local_id": 7,
+          "file": "raw/pond_edge/r3c4.png",
+          "sha256": "dcca40e89ee1450e6b589dcae0712e4c0ebbf67b92da9c93c69832bf1e3648f2"
+        },
+        {
+          "name": "r4c1",
+          "local_id": 8,
+          "file": "raw/pond_edge/r4c1.png",
+          "sha256": "23676aa467d9ec9d3be6c32e6486c0709fd51bb16200a4a5027865bf7a892c74"
+        },
+        {
+          "name": "r4c2",
+          "local_id": 9,
+          "file": "raw/pond_edge/r4c2.png",
+          "sha256": "0b01566d4202b6aabb2bba01aedc5ae4015c1de35232b75acf1b262b9f90daa9"
+        },
+        {
+          "name": "r4c3",
+          "local_id": 10,
+          "file": "raw/pond_edge/r4c3.png",
+          "sha256": "af031dfa239940bb8ec519bcd65e752e3f8ec96665de2a477439c4c1394d1e01"
+        },
+        {
+          "name": "r4c4",
+          "local_id": 11,
+          "file": "raw/pond_edge/r4c4.png",
+          "sha256": "71e20258f6bc037ba68973767c92a47e2a43b1cfe87249f715c0dffd78971cb8"
+        }
+      ],
+      "tileset": {
+        "firstgid": 35,
+        "name": "pond-edge",
+        "tilewidth": 32,
+        "tileheight": 32,
+        "tilecount": 12,
+        "columns": 4,
+        "image": "../tilesets/pond-edge.png",
+        "imagewidth": 128,
+        "imageheight": 96,
+        "margin": 0,
+        "spacing": 0
+      }
+    },
+    {
+      "id": "terrace_edge",
+      "frame_size": [
+        32,
+        32
+      ],
+      "sheet": "tilesets/terrace-edge.png",
+      "layer": "Paths",
+      "alpha": "T",
+      "anchor": [
+        0,
+        0
+      ],
+      "anchor_mode": "tile-grid",
+      "reference_ids": [
+        "R1",
+        "R2"
+      ],
+      "status": "stylized approximation",
+      "frames": [
+        {
+          "name": "ns",
+          "local_id": 0,
+          "file": "raw/terrace_edge/ns.png",
+          "sha256": "c0822419f151a4976437f4b23cbb98ffeaeed08d2dd5a412c27ca8ecaa6883e5"
+        },
+        {
+          "name": "ew",
+          "local_id": 1,
+          "file": "raw/terrace_edge/ew.png",
+          "sha256": "2ab0caa9825a80582ce100c74a1e168bbff57ebc3e32c22ff531b7b4e1452529"
+        },
+        {
+          "name": "ne",
+          "local_id": 2,
+          "file": "raw/terrace_edge/ne.png",
+          "sha256": "da547ece13d413dd065973db9baee83487e5670a967a2f18501a13783b6f214a"
+        },
+        {
+          "name": "es",
+          "local_id": 3,
+          "file": "raw/terrace_edge/es.png",
+          "sha256": "59400d96ac5ba1b7439f599d15d8d942344ad13d817935ebf5e28d7c60c47368"
+        },
+        {
+          "name": "sw",
+          "local_id": 4,
+          "file": "raw/terrace_edge/sw.png",
+          "sha256": "33a89692f5866d2c9b5be761c2ab6f9f4baa94ffcc1fcb2fadf60336180bdba0"
+        },
+        {
+          "name": "nw",
+          "local_id": 5,
+          "file": "raw/terrace_edge/nw.png",
+          "sha256": "fd45a5d3e668fea4e357cfd7b33aa6d55a93d8fc621c0958cfd0142bb6effef0"
+        },
+        {
+          "name": "n",
+          "local_id": 6,
+          "file": "raw/terrace_edge/n.png",
+          "sha256": "497a23776f6f5133f64b40c51179955193b5e14225a56b3ffcf54786efb07d34"
+        },
+        {
+          "name": "e",
+          "local_id": 7,
+          "file": "raw/terrace_edge/e.png",
+          "sha256": "35cb4515d7d2296bc51e40dcba6f632a17e6849cd068e8faaba6f44dff47840e"
+        },
+        {
+          "name": "s",
+          "local_id": 8,
+          "file": "raw/terrace_edge/s.png",
+          "sha256": "fac31be308162b1f26c1752eb1e80d4bbe6180ba148a474519be96bf3f86db34"
+        },
+        {
+          "name": "w",
+          "local_id": 9,
+          "file": "raw/terrace_edge/w.png",
+          "sha256": "59ba2c28d5e8154a6434abd2ff8a36df786ee93940d4065a1ca4afff4883fb58"
+        },
+        {
+          "name": "nes",
+          "local_id": 10,
+          "file": "raw/terrace_edge/nes.png",
+          "sha256": "ca2e4d01282570fc9fcde7bec4218fa1523b290f99bbb7b4c229d44ef3aab539"
+        },
+        {
+          "name": "new",
+          "local_id": 11,
+          "file": "raw/terrace_edge/new.png",
+          "sha256": "480d0a1be968dcbe14bb3f2cda91707e3de4d963d95ab468ee139888a59a29b5"
+        },
+        {
+          "name": "nsw",
+          "local_id": 12,
+          "file": "raw/terrace_edge/nsw.png",
+          "sha256": "d60b07da3fd53a2cfd86c04ea61b5e6a08aeddf7aa11f8631957a617d0828b6e"
+        },
+        {
+          "name": "esw",
+          "local_id": 13,
+          "file": "raw/terrace_edge/esw.png",
+          "sha256": "b5eab8d4c30554460be66c19a195a56afe85914de9d9bdd58d9ad202fd5570c4"
+        },
+        {
+          "name": "nesw",
+          "local_id": 14,
+          "file": "raw/terrace_edge/nesw.png",
+          "sha256": "85212d38d8e42f06af3340c1c80275fc2fd429093688a0cf4c3b5090b02f2360"
+        },
+        {
+          "name": "isolated",
+          "local_id": 15,
+          "file": "raw/terrace_edge/isolated.png",
+          "sha256": "383140df8356b7738075c43b6b440a2ca09862744f25ba11d4b727a4db4815f6"
+        }
+      ],
+      "tileset": {
+        "firstgid": 47,
+        "name": "terrace-edge",
+        "tilewidth": 32,
+        "tileheight": 32,
+        "tilecount": 16,
+        "columns": 4,
+        "image": "../tilesets/terrace-edge.png",
+        "imagewidth": 128,
+        "imageheight": 128,
+        "margin": 0,
+        "spacing": 0
+      }
+    },
+    {
+      "id": "court_tile",
+      "frame_size": [
+        32,
+        32
+      ],
+      "sheet": "tilesets/court-tile.png",
+      "layer": "Paths",
+      "alpha": "O",
+      "anchor": [
+        0,
+        0
+      ],
+      "anchor_mode": "tile-grid",
+      "reference_ids": [
+        "R1"
+      ],
+      "status": "stylized approximation",
+      "frames": [
+        {
+          "name": "isolated",
+          "local_id": 0,
+          "file": "raw/court_tile/isolated.png",
+          "sha256": "1c1a7dd6d24a6e1e23a0d93ea638ec46cd29bc2baf356d75c0a2b42f7e20b93a"
+        },
+        {
+          "name": "n",
+          "local_id": 1,
+          "file": "raw/court_tile/n.png",
+          "sha256": "7c394103a1c7cabddf3fbe391cb9be238479eb88b31cb517ed75b68a0e729582"
+        },
+        {
+          "name": "e",
+          "local_id": 2,
+          "file": "raw/court_tile/e.png",
+          "sha256": "fc90078b6bb5f3af565a25a1e0d520817fd4132a23d95358323431b631f52f84"
+        },
+        {
+          "name": "ne",
+          "local_id": 3,
+          "file": "raw/court_tile/ne.png",
+          "sha256": "9bf72672c8ff36f60419e7d9ceaaf5606191f6be1e03cebb92cff6e4db5667bb"
+        },
+        {
+          "name": "s",
+          "local_id": 4,
+          "file": "raw/court_tile/s.png",
+          "sha256": "508554227293fcf22c58e1bce2e3a48bb88b6fb740cba3a1962723ec1965a14e"
+        },
+        {
+          "name": "ns",
+          "local_id": 5,
+          "file": "raw/court_tile/ns.png",
+          "sha256": "1c04a6089697ab0ae80cee90842ebe5ccc2699839ed8bf2afbd81206aee104a6"
+        },
+        {
+          "name": "es",
+          "local_id": 6,
+          "file": "raw/court_tile/es.png",
+          "sha256": "e9c57c0014b040b5af5f91bc9f2e3968cf6e365296b0410fa4f9b1c2553a6229"
+        },
+        {
+          "name": "nes",
+          "local_id": 7,
+          "file": "raw/court_tile/nes.png",
+          "sha256": "56d126f469deec682ffc9a7e8ef45cd7da1beb503203560e73d35b7fb5278d31"
+        },
+        {
+          "name": "w",
+          "local_id": 8,
+          "file": "raw/court_tile/w.png",
+          "sha256": "832ca7f4f5a03c8a9ff9332bdfe986a2b97959c401727b9f8f6104baaa3f42b4"
+        },
+        {
+          "name": "nw",
+          "local_id": 9,
+          "file": "raw/court_tile/nw.png",
+          "sha256": "6e99caafa0dd33edc5cc3d793217f2c8ba5a85f921c23445449c3ac287908a3a"
+        },
+        {
+          "name": "ew",
+          "local_id": 10,
+          "file": "raw/court_tile/ew.png",
+          "sha256": "dde07445904ab77687f13025cd4da2417f3c5df9996fe8471cb10971593884f1"
+        },
+        {
+          "name": "new",
+          "local_id": 11,
+          "file": "raw/court_tile/new.png",
+          "sha256": "421145e06877bec6454e660a33e80395691d7f60fd42128b213db93eb17db12a"
+        },
+        {
+          "name": "sw",
+          "local_id": 12,
+          "file": "raw/court_tile/sw.png",
+          "sha256": "5916128908636397fdbbfb3cdea0c57605923a881b8951120146e3a5718d7283"
+        },
+        {
+          "name": "nsw",
+          "local_id": 13,
+          "file": "raw/court_tile/nsw.png",
+          "sha256": "89953b3be0ff67158f860b0401d41a7ab63376f925dac03056a2075c2fcea166"
+        },
+        {
+          "name": "esw",
+          "local_id": 14,
+          "file": "raw/court_tile/esw.png",
+          "sha256": "9994920dcbb55ca0b1a5dbf199f224c496c1a48bd6de4bcdf0130762ca90491c"
+        },
+        {
+          "name": "nesw",
+          "local_id": 15,
+          "file": "raw/court_tile/nesw.png",
+          "sha256": "b21f3389028e62c493484e7952e146899a19c5169bb68c401a23190415e6220a"
+        }
+      ],
+      "tileset": {
+        "firstgid": 63,
+        "name": "court-tile",
+        "tilewidth": 32,
+        "tileheight": 32,
+        "tilecount": 16,
+        "columns": 4,
+        "image": "../tilesets/court-tile.png",
+        "imagewidth": 128,
+        "imageheight": 128,
+        "margin": 0,
+        "spacing": 0
+      }
+    },
+    {
+      "id": "sports_roof",
+      "frame_size": [
+        64,
+        96
+      ],
+      "sheet": "tilesets/sports-roof.png",
+      "layer": "Objects",
+      "alpha": "A",
+      "anchor": [
+        0,
+        96
+      ],
+      "anchor_mode": "bottom-left",
+      "reference_ids": [
+        "R1"
+      ],
+      "status": "stylized approximation",
+      "frames": [
+        {
+          "name": "repeat",
+          "local_id": 0,
+          "file": "raw/sports_roof/repeat.png",
+          "sha256": "f9c1719bc97bc6def1d5aae2a880981aea71f94c79deadc247c7321e92b9a5a5"
+        },
+        {
+          "name": "left-gable",
+          "local_id": 1,
+          "file": "raw/sports_roof/left-gable.png",
+          "sha256": "2336b9e2e9fe78e8096e6f37fbc5757153e9d268bd3e78cd76bfbe4457c60ee0"
+        },
+        {
+          "name": "right-gable",
+          "local_id": 2,
+          "file": "raw/sports_roof/right-gable.png",
+          "sha256": "4607188c2c87089a5ecc4c72335ef87f7476b8802381e76fbffe03277144e37b"
+        }
+      ],
+      "tileset": {
+        "firstgid": 79,
+        "name": "sports-roof",
+        "tilewidth": 64,
+        "tileheight": 96,
+        "tilecount": 3,
+        "columns": 3,
+        "image": "../tilesets/sports-roof.png",
+        "imagewidth": 192,
+        "imageheight": 96,
+        "margin": 0,
+        "spacing": 0,
+        "objectalignment": "bottomleft"
+      }
+    },
+    {
+      "id": "shrub",
+      "frame_size": [
+        32,
+        32
+      ],
+      "sheet": "tilesets/shrub.png",
+      "layer": "Objects",
+      "alpha": "A",
+      "anchor": [
+        0,
+        32
+      ],
+      "anchor_mode": "bottom-left",
+      "reference_ids": [
+        "R1"
+      ],
+      "status": "stylized approximation",
+      "frames": [
+        {
+          "name": "jade",
+          "local_id": 0,
+          "file": "raw/shrub/jade.png",
+          "sha256": "59222718496c461a7b2a66e01d1c5db3e7ceb2edcf736575a6f1ad7d91bdd92b"
+        },
+        {
+          "name": "olive",
+          "local_id": 1,
+          "file": "raw/shrub/olive.png",
+          "sha256": "56f2695f405d6803fba2a41136598d928428ddc9a8764238776e991231c9bf73"
+        }
+      ],
+      "tileset": {
+        "firstgid": 82,
+        "name": "shrub",
+        "tilewidth": 32,
+        "tileheight": 32,
+        "tilecount": 2,
+        "columns": 2,
+        "image": "../tilesets/shrub.png",
+        "imagewidth": 64,
+        "imageheight": 32,
+        "margin": 0,
+        "spacing": 0,
+        "objectalignment": "bottomleft"
+      }
+    },
+    {
+      "id": "tree",
+      "frame_size": [
+        64,
+        96
+      ],
+      "sheet": "tilesets/tree.png",
+      "layer": "Objects",
+      "alpha": "A",
+      "anchor": [
+        0,
+        96
+      ],
+      "anchor_mode": "bottom-left",
+      "reference_ids": [
+        "R1"
+      ],
+      "status": "stylized approximation",
+      "frames": [
+        {
+          "name": "jade",
+          "local_id": 0,
+          "file": "raw/tree/jade.png",
+          "sha256": "5b71335c0e7488bcdc8006983103bac4076d4eaa55456cb81c0c0bed1789e785"
+        },
+        {
+          "name": "olive",
+          "local_id": 1,
+          "file": "raw/tree/olive.png",
+          "sha256": "8bc796ce3b1af87430e353f7d47a93e3c9f71ba4ce8a9aa2732b088d562a32a4"
+        }
+      ],
+      "tileset": {
+        "firstgid": 84,
+        "name": "tree",
+        "tilewidth": 64,
+        "tileheight": 96,
+        "tilecount": 2,
+        "columns": 2,
+        "image": "../tilesets/tree.png",
+        "imagewidth": 128,
+        "imageheight": 96,
+        "margin": 0,
+        "spacing": 0,
+        "objectalignment": "bottomleft"
+      }
+    },
+    {
+      "id": "bench_bin",
+      "frame_size": [
+        32,
+        32
+      ],
+      "sheet": "tilesets/bench-bin.png",
+      "layer": "Objects",
+      "alpha": "A",
+      "anchor": [
+        0,
+        32
+      ],
+      "anchor_mode": "bottom-left",
+      "reference_ids": [],
+      "status": "fictional utility art",
+      "frames": [
+        {
+          "name": "bench",
+          "local_id": 0,
+          "file": "raw/bench_bin/bench.png",
+          "sha256": "b2b767ddc293a670da1f48dc05b343e339d93e082d6c5b8e397a626ce0f85b85"
+        },
+        {
+          "name": "bin",
+          "local_id": 1,
+          "file": "raw/bench_bin/bin.png",
+          "sha256": "5d6a0cf16008dba7be7b07a71934c00e6fcad60b447a09c461d128314ba28c60"
+        }
+      ],
+      "tileset": {
+        "firstgid": 86,
+        "name": "bench-bin",
+        "tilewidth": 32,
+        "tileheight": 32,
+        "tilecount": 2,
+        "columns": 2,
+        "image": "../tilesets/bench-bin.png",
+        "imagewidth": 64,
+        "imageheight": 32,
+        "margin": 0,
+        "spacing": 0,
+        "objectalignment": "bottomleft"
+      }
+    },
+    {
+      "id": "wayfinding",
+      "frame_size": [
+        32,
+        64
+      ],
+      "sheet": "tilesets/wayfinding.png",
+      "layer": "Objects",
+      "alpha": "A",
+      "anchor": [
+        0,
+        64
+      ],
+      "anchor_mode": "bottom-left",
+      "reference_ids": [],
+      "status": "fictional utility art",
+      "frames": [
+        {
+          "name": "right",
+          "local_id": 0,
+          "file": "raw/wayfinding/right.png",
+          "sha256": "a124a77c28d605f672e9fec0c3d2d9ca2504ce4a35576cf06e783eff90cf11e1"
+        },
+        {
+          "name": "left",
+          "local_id": 1,
+          "file": "raw/wayfinding/left.png",
+          "sha256": "d5fd879caac3835bdcef35d302a79f78db705e214a0db222999b84d2edb66c2e"
+        }
+      ],
+      "tileset": {
+        "firstgid": 88,
+        "name": "wayfinding",
+        "tilewidth": 32,
+        "tileheight": 64,
+        "tilecount": 2,
+        "columns": 2,
+        "image": "../tilesets/wayfinding.png",
+        "imagewidth": 64,
+        "imageheight": 64,
+        "margin": 0,
+        "spacing": 0,
+        "objectalignment": "bottomleft"
+      }
+    },
+    {
+      "id": "ground_shadow",
+      "frame_size": [
+        32,
+        32
+      ],
+      "sheet": "tilesets/ground-shadow.png",
+      "layer": "Paths",
+      "alpha": "T",
+      "anchor": [
+        0,
+        0
+      ],
+      "anchor_mode": "tile-grid",
+      "reference_ids": [],
+      "status": "fictional utility art",
+      "frames": [
+        {
+          "name": "soft-step",
+          "local_id": 0,
+          "file": "raw/ground_shadow/soft-step.png",
+          "sha256": "9d0f17914586b0e68aac68aa653423770ef8846e958cdc6c8388bd29a261bf49"
+        }
+      ],
+      "tileset": {
+        "firstgid": 90,
+        "name": "ground-shadow",
+        "tilewidth": 32,
+        "tileheight": 32,
+        "tilecount": 1,
+        "columns": 1,
+        "image": "../tilesets/ground-shadow.png",
+        "imagewidth": 32,
+        "imageheight": 32,
+        "margin": 0,
+        "spacing": 0
+      }
+    },
+    {
+      "id": "canopy_overlay",
+      "frame_size": [
+        32,
+        32
+      ],
+      "sheet": "tilesets/canopy-overlay.png",
+      "layer": "Foreground",
+      "alpha": "T",
+      "anchor": [
+        0,
+        0
+      ],
+      "anchor_mode": "tile-grid",
+      "reference_ids": [],
+      "status": "fictional utility art",
+      "frames": [
+        {
+          "name": "jade",
+          "local_id": 0,
+          "file": "raw/canopy_overlay/jade.png",
+          "sha256": "b362b94265d31ce21b909227e20cc2ea61868ac8dfd03f8757e084b549c33e0e"
+        },
+        {
+          "name": "olive",
+          "local_id": 1,
+          "file": "raw/canopy_overlay/olive.png",
+          "sha256": "f5690f24cb60ae27dbf0e30aa9e3c573eb61ce9fd7508a5ff6fedbee1d9d658c"
+        }
+      ],
+      "tileset": {
+        "firstgid": 91,
+        "name": "canopy-overlay",
+        "tilewidth": 32,
+        "tileheight": 32,
+        "tilecount": 2,
+        "columns": 2,
+        "image": "../tilesets/canopy-overlay.png",
+        "imagewidth": 64,
+        "imageheight": 32,
+        "margin": 0,
+        "spacing": 0
+      }
+    }
+  ],
+  "runtime_note": "tilesets/ paths are relative to apps/web/src/game. raw/ paths refer to the M05.2 source pack."
+}

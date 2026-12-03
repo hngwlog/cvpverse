@@ -1,10 +1,18 @@
 import Phaser from 'phaser';
+import { createCampusAtmosphere, createChibiPlayerTextures, type AtmosphereHandle } from './campusAtmosphere';
 import { moveWithCollision, normalize, type Vector } from './movement';
 import { createCollisionGrid } from './movement';
 import { imageSources, loadMap } from './maps';
 import type { GameMap, MapLayer } from './mapValidator.mjs';
 
-type Callbacks = { onReady: () => void; onError: (error: Error) => void; reducedMotion?: boolean; mapId?: string };
+type Callbacks = {
+  onReady: () => void;
+  onError: (error: Error) => void;
+  reducedMotion?: boolean;
+  mapId?: string;
+  guestName?: string;
+  onLandmark?: (name: string | null) => void;
+};
 type GameHandle = { setInput: (vector: Vector) => void; setActive: (active: boolean) => void; destroy: () => void };
 
 /** Keep the player legible while retaining a useful view of the world on small screens. */
@@ -67,6 +75,25 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
   const spawn = layer('Spawns').objects?.find(item => item.name === 'default');
   if (!spawn) throw new Error('Missing validated default spawn');
   const initialPosition = { x: spawn.x, y: spawn.y };
+  const notifyLandmark = callbacks.onLandmark;
+  const markers = notifyLandmark ? layer('Interactions').objects ?? [] : [];
+  let previousLandmark: string | null = null;
+  function updateLandmark(position: Vector) {
+    if (!notifyLandmark) return;
+    let nearest: string | null = null;
+    let distanceSquared = 80 ** 2;
+    for (const marker of markers) {
+      const candidate = (position.x - marker.x) ** 2 + (position.y - marker.y) ** 2;
+      if (candidate < distanceSquared) {
+        distanceSquared = candidate;
+        nearest = marker.name;
+      }
+    }
+    if (nearest !== previousLandmark) {
+      previousLandmark = nearest;
+      notifyLandmark(nearest);
+    }
+  }
 
   class Boot extends Phaser.Scene {
     constructor() { super('Boot'); }
@@ -87,29 +114,16 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
       try { this.createTextures(); } catch (error) { fail(error); }
     }
     private createTextures() {
-      // Original procedural placeholder character, intentionally replaceable by M07 sprites.
-      for (const direction of ['down', 'up', 'left', 'right'] as const) {
-        for (let frame = 0; frame < 2; frame += 1) {
-          const g = this.make.graphics({ x: 0, y: 0 });
-          g.fillStyle(0x1b3244).fillRect(8, 3, 16, 8);
-          g.fillStyle(0xe8b58c).fillRect(9, 10, 14, 9);
-          if (direction !== 'up') {
-            g.fillStyle(0x263945);
-            if (direction !== 'right') g.fillRect(11, 13, 2, 2);
-            if (direction !== 'left') g.fillRect(19, 13, 2, 2);
-          }
-          g.fillStyle(0xf5ead4).fillRect(8, 19, 16, 8);
-          g.fillStyle(0x456e86).fillRect(10, 27, 12, 4);
-          g.fillStyle(0x263945).fillRect(9 + frame, 31, 5, 3).fillRect(18 - frame, 31, 5, 3);
-          g.generateTexture(`player-${direction}-${frame}`, 32, 36);
-          g.destroy();
-        }
-      }
+      // Original procedural chibi placeholder character, intentionally replaceable by M07 sprites.
+      createChibiPlayerTextures(this);
       this.scene.start('Campus');
     }
   }
   class Campus extends Phaser.Scene {
     private player: Phaser.GameObjects.Image | undefined;
+    private playerShadow: Phaser.GameObjects.Image | undefined;
+    private nameplate: Phaser.GameObjects.Text | undefined;
+    private atmosphere: AtmosphereHandle | undefined;
     private position: Vector = { ...initialPosition };
     private direction: 'down' | 'up' | 'left' | 'right' = 'down';
     constructor() { super('Campus'); }
@@ -127,32 +141,55 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
           if (gid) renderTile(gid, (index % map.width) * 32, Math.floor(index / map.width) * 32, 32, 32, depth, 0);
         });
       }
+      this.atmosphere = createCampusAtmosphere(this, map, world, Boolean(callbacks.reducedMotion));
       for (const object of layer('Objects').objects ?? []) {
         if (object.gid) renderTile(object.gid, object.x, object.y, object.width, object.height, object.y, 1);
       }
+      this.playerShadow = this.add.image(this.position.x, this.position.y - 1, 'player-shadow').setOrigin(0.5, 0.5).setDepth(-0.35);
       this.player = this.add.image(this.position.x, this.position.y, 'player-down-0').setOrigin(0.5, 1);
+      if (callbacks.guestName && typeof this.add.text === 'function') {
+        const alias = callbacks.guestName.trim().slice(0, 24);
+        if (alias) {
+          this.nameplate = this.add.text(this.position.x, this.position.y - 40, alias, {
+            fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+            fontSize: '10px',
+            fontStyle: 'bold',
+            color: '#173d36',
+            backgroundColor: '#fffdf6e8',
+            padding: { left: 5, right: 5, top: 2, bottom: 2 },
+            resolution: 2,
+          }).setOrigin(0.5, 1).setDepth(world.height + 4);
+        }
+      }
       const cameraLerp = callbacks.reducedMotion ? 1 : 0.12;
       camera = this.cameras.main;
       camera.setZoom(cameraZoom(container.clientWidth, container.clientHeight));
       camera.setBounds(0, 0, world.width, world.height).startFollow(this.player, true, cameraLerp, cameraLerp);
-      if (!destroyed) callbacks.onReady();
+      if (!destroyed) {
+        updateLandmark(this.position);
+        callbacks.onReady();
+      }
     }
     update(time: number, delta: number) {
       if (!active || !this.player) return;
+      this.atmosphere?.update(time, delta);
       const keyboard = { x: Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft')), y: Number(keys.has('s') || keys.has('arrowdown')) - Number(keys.has('w') || keys.has('arrowup')) };
       const input = normalize({ x: keyboard.x + touch.x, y: keyboard.y + touch.y });
       if (input.x || input.y) {
         if (Math.abs(input.x) > Math.abs(input.y)) this.direction = input.x < 0 ? 'left' : 'right';
         else this.direction = input.y < 0 ? 'up' : 'down';
         this.position = moveWithCollision(this.position, { x: input.x * 125, y: input.y * 125 }, Math.min(delta, 250) / 1000, grid);
+        updateLandmark(this.position);
       }
-      const frame = input.x || input.y ? Math.floor(time / 180) % 2 : 0;
+      const frame = input.x || input.y ? Math.floor(time / 130) % 4 : 0;
+      this.playerShadow?.setPosition(this.position.x, this.position.y - 1);
+      this.nameplate?.setPosition(this.position.x, this.position.y - 40);
       this.player.setPosition(this.position.x, this.position.y).setDepth(this.position.y).setTexture(`player-${this.direction}-${frame}`);
     }
   }
   let game: Phaser.Game;
   try {
-    game = new Phaser.Game({ type: Phaser.AUTO, parent: container, backgroundColor: '#789b71', pixelArt: true, roundPixels: true, scale: { mode: Phaser.Scale.RESIZE, width: Math.max(1, container.clientWidth), height: Math.max(1, container.clientHeight) }, scene: [Boot, Preload, Campus], audio: { noAudio: true } });
+    game = new Phaser.Game({ type: Phaser.AUTO, parent: container, backgroundColor: '#70b05e', pixelArt: true, roundPixels: true, scale: { mode: Phaser.Scale.RESIZE, width: Math.max(1, container.clientWidth), height: Math.max(1, container.clientHeight) }, scene: [Boot, Preload, Campus], audio: { noAudio: true } });
   } catch (error) {
     window.removeEventListener('keydown', keyDown);
     window.removeEventListener('keyup', keyUp);

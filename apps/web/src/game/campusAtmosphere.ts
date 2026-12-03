@@ -1,0 +1,441 @@
+import type Phaser from 'phaser';
+import type { GameMap, MapLayer, MapObject } from './mapValidator.mjs';
+
+export type AtmosphereHandle = {
+  update(time: number, deltaMs: number): void;
+};
+
+type LeafParticle = {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  phase: number;
+  amp: number;
+  color: number;
+  size: number;
+};
+
+type CloudShadow = {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  vx: number;
+  vy: number;
+};
+
+type PondBounds = {
+  cx: number;
+  cy: number;
+  radius: number;
+};
+
+type RectBounds = {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+};
+
+type BoulevardCar = {
+  x: number;
+  y: number;
+  vx: number;
+  bodyColor: number;
+  roofColor: number;
+};
+
+type GraphicsWithCurves = Phaser.GameObjects.Graphics & {
+  fillEllipse?: (x: number, y: number, w: number, h: number) => Phaser.GameObjects.Graphics;
+  fillCircle?: (x: number, y: number, r: number) => Phaser.GameObjects.Graphics;
+  fillRoundedRect?: (x: number, y: number, w: number, h: number, r: number) => Phaser.GameObjects.Graphics;
+  lineStyle?: (lineWidth: number, color: number, alpha?: number) => Phaser.GameObjects.Graphics;
+  strokeEllipse?: (x: number, y: number, w: number, h: number) => Phaser.GameObjects.Graphics;
+  strokeRoundedRect?: (x: number, y: number, w: number, h: number, r: number) => Phaser.GameObjects.Graphics;
+  clear?: () => Phaser.GameObjects.Graphics;
+};
+
+function drawOval(g: GraphicsWithCurves, cx: number, cy: number, w: number, h: number) {
+  if (typeof g.fillEllipse === 'function') {
+    g.fillEllipse(cx, cy, w, h);
+  } else {
+    g.fillRect(cx - w / 2, cy - h / 2, w, h);
+  }
+}
+
+function tilesetStem(image: string): string {
+  const file = image.split('/').at(-1) ?? image;
+  return file.endsWith('.png') ? file.slice(0, -4) : file;
+}
+
+function tilesetNameForGid(map: GameMap, gid: number): string | null {
+  const tileset = map.tilesets.find(item => gid >= item.firstgid && gid < item.firstgid + item.tilecount);
+  return tileset ? tilesetStem(tileset.image) : null;
+}
+
+function findPondBounds(map: GameMap, pathsLayer: MapLayer | undefined): PondBounds | null {
+  const pondSet = map.tilesets.find(item => tilesetStem(item.image) === 'pond-round');
+  if (!pondSet || !pathsLayer?.data) return null;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (let i = 0; i < pathsLayer.data.length; i += 1) {
+    const gid = pathsLayer.data[i];
+    if (gid !== undefined && gid >= pondSet.firstgid && gid < pondSet.firstgid + pondSet.tilecount) {
+      const x = (i % map.width) * 32;
+      const y = Math.floor(i / map.width) * 32;
+      if (x < minX) minX = x;
+      if (y < minY) minY = y;
+      if (x + 32 > maxX) maxX = x + 32;
+      if (y + 32 > maxY) maxY = y + 32;
+    }
+  }
+  if (!Number.isFinite(minX)) return null;
+  return {
+    cx: (minX + maxX) / 2,
+    cy: (minY + maxY) / 2,
+    radius: Math.min(maxX - minX, maxY - minY) * 0.34,
+  };
+}
+
+function findWaterBasinBounds(map: GameMap, pathsLayer: MapLayer | undefined): RectBounds | null {
+  const waterSet = map.tilesets.find(item => tilesetStem(item.image) === 'water-fill');
+  if (!waterSet || !pathsLayer?.data) return null;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (let i = 0; i < pathsLayer.data.length; i += 1) {
+    const gid = pathsLayer.data[i];
+    if (gid !== undefined && gid >= waterSet.firstgid && gid < waterSet.firstgid + waterSet.tilecount) {
+      const x = (i % map.width) * 32;
+      const y = Math.floor(i / map.width) * 32;
+      if (x < minX) minX = x;
+      if (y < minY) minY = y;
+      if (x + 32 > maxX) maxX = x + 32;
+      if (y + 32 > maxY) maxY = y + 32;
+    }
+  }
+  if (!Number.isFinite(minX)) return null;
+  return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+}
+
+function findBoulevardCenterY(map: GameMap, pathsLayer: MapLayer | undefined): number | null {
+  const roadSet = map.tilesets.find(item => tilesetStem(item.image) === 'road-campus');
+  if (!roadSet || !pathsLayer?.data) return null;
+  const centerGid = roadSet.firstgid + 1;
+  for (let i = 0; i < pathsLayer.data.length; i += 1) {
+    if (pathsLayer.data[i] === centerGid) {
+      return Math.floor(i / map.width) * 32 + 16;
+    }
+  }
+  return null;
+}
+
+/** Generate original, sunlit chibi placeholder textures (replaceable in M07; no official uniform/insignia). */
+export function createChibiPlayerTextures(scene: Phaser.Scene): void {
+  const shadow = scene.make.graphics({ x: 0, y: 0 }) as GraphicsWithCurves;
+  shadow.fillStyle(0x1b372c, 0.28);
+  drawOval(shadow, 12, 5, 22, 9);
+  shadow.generateTexture('player-shadow', 24, 10);
+  shadow.destroy();
+
+  const outline = 0x1e2f44;
+  const hair = 0x24364e;
+  const hairHi = 0x3f5878;
+  const skin = 0xf9cda8;
+  const cheek = 0xf28d96;
+  const shirt = 0xfcfaf2;
+  const collar = 0x4b8ea8;
+  const pants = 0x3b5c80;
+  const shoe = 0x26384d;
+
+  for (const direction of ['down', 'up', 'left', 'right'] as const) {
+    for (let frame = 0; frame < 4; frame += 1) {
+      const g = scene.make.graphics({ x: 0, y: 0 }) as GraphicsWithCurves;
+      const step = frame === 1 ? -1 : frame === 3 ? 1 : 0;
+      const bob = step !== 0 ? -1 : 0;
+
+      // Shoes & legs
+      g.fillStyle(outline, 1);
+      g.fillRect(10, 30 + (step < 0 ? -1 : 0), 5, 5);
+      g.fillRect(17, 30 + (step > 0 ? -1 : 0), 5, 5);
+      g.fillStyle(shoe, 1);
+      g.fillRect(11, 31 + (step < 0 ? -1 : 0), 3, 3);
+      g.fillRect(18, 31 + (step > 0 ? -1 : 0), 3, 3);
+
+      // Torso (outlined casual shirt & trousers)
+      g.fillStyle(outline, 1);
+      g.fillRect(9, 19 + bob, 14, 13);
+      g.fillStyle(shirt, 1);
+      g.fillRect(10, 20 + bob, 12, 7);
+      g.fillStyle(collar, 1);
+      g.fillRect(12, 20 + bob, 8, 2);
+      g.fillStyle(pants, 1);
+      g.fillRect(10, 27 + bob, 12, 4);
+
+      // Arms with gentle stride swing
+      g.fillStyle(outline, 1);
+      g.fillRect(7, 20 + bob + (step > 0 ? 1 : 0), 3, 7);
+      g.fillRect(22, 20 + bob + (step < 0 ? 1 : 0), 3, 7);
+      g.fillStyle(shirt, 1);
+      g.fillRect(8, 21 + bob + (step > 0 ? 1 : 0), 2, 4);
+      g.fillRect(22, 21 + bob + (step < 0 ? 1 : 0), 2, 4);
+      g.fillStyle(skin, 1);
+      g.fillRect(8, 25 + bob + (step > 0 ? 1 : 0), 2, 2);
+      g.fillRect(22, 25 + bob + (step < 0 ? 1 : 0), 2, 2);
+
+      // Chibi rounded head silhouette
+      g.fillStyle(outline, 1);
+      drawOval(g, 16, 12 + bob, 19, 17);
+      g.fillStyle(skin, 1);
+      drawOval(g, 16, 13 + bob, 16, 13);
+
+      // Hair crown + cute ahoge tuft
+      g.fillStyle(hair, 1);
+      drawOval(g, 16, 8 + bob, 17, 10);
+      g.fillRect(15, 1 + bob, 3, 3);
+      g.fillStyle(hairHi, 1);
+      g.fillRect(11, 5 + bob, 5, 2);
+      g.fillRect(18, 6 + bob, 3, 2);
+
+      if (direction === 'up') {
+        g.fillStyle(hair, 1);
+        g.fillRect(8, 8 + bob, 16, 10);
+        g.fillStyle(hairHi, 1);
+        g.fillRect(11, 6 + bob, 7, 2);
+      } else {
+        // Side bangs
+        g.fillStyle(hair, 1);
+        g.fillRect(8, 8 + bob, 2, 7);
+        g.fillRect(22, 8 + bob, 2, 7);
+        if (direction === 'left') g.fillRect(19, 8 + bob, 4, 9);
+        if (direction === 'right') g.fillRect(9, 8 + bob, 4, 9);
+
+        // Expressive eyes, highlights, rosy cheeks & smile
+        const shiftX = direction === 'left' ? -2 : direction === 'right' ? 2 : 0;
+        g.fillStyle(outline, 1);
+        if (direction !== 'right') g.fillRect(11 + shiftX, 12 + bob, 2, 3);
+        if (direction !== 'left') g.fillRect(19 + shiftX, 12 + bob, 2, 3);
+        g.fillStyle(0xffffff, 1);
+        if (direction !== 'right') g.fillRect(11 + shiftX, 12 + bob, 1, 1);
+        if (direction !== 'left') g.fillRect(19 + shiftX, 12 + bob, 1, 1);
+        g.fillStyle(cheek, 0.85);
+        if (direction !== 'right') g.fillRect(9 + shiftX, 15 + bob, 3, 2);
+        if (direction !== 'left') g.fillRect(20 + shiftX, 15 + bob, 3, 2);
+        g.fillStyle(0x9a5652, 1);
+        g.fillRect(15 + shiftX, 16 + bob, 2, 1);
+      }
+
+      g.generateTexture(`player-${direction}-${frame}`, 32, 36);
+      g.destroy();
+    }
+  }
+}
+
+function drawStaticCastShadows(scene: Phaser.Scene, map: GameMap, objects: MapObject[]): void {
+  const shadows = scene.add.graphics() as GraphicsWithCurves;
+  shadows.setDepth(-0.5);
+
+  for (const obj of objects) {
+    if (!obj.gid) continue;
+    const name = tilesetNameForGid(map, obj.gid);
+    if (!name) continue;
+    if (name === 'tree') {
+      shadows.fillStyle(0x1b3b2a, 0.19);
+      drawOval(shadows, obj.x + obj.width * 0.58, obj.y - 3, obj.width * 0.82, 24);
+    } else if (name === 'shrub') {
+      shadows.fillStyle(0x1b3b2a, 0.16);
+      drawOval(shadows, obj.x + obj.width * 0.56, obj.y - 2, obj.width * 0.82, 11);
+    } else if (name === 'bench-bin') {
+      shadows.fillStyle(0x1c342e, 0.17);
+      drawOval(shadows, obj.x + obj.width * 0.54, obj.y - 1, obj.width * 0.84, 9);
+    } else if (name === 'wayfinding') {
+      shadows.fillStyle(0x1c342e, 0.18);
+      drawOval(shadows, obj.x + obj.width * 0.62, obj.y - 1, 16, 7);
+    } else if (name === 'library-diagonal-depth') {
+      // Soft elevated cast shadow beneath the curved library bridge
+      shadows.fillStyle(0x18382c, 0.15);
+      shadows.fillRect(obj.x + 8, obj.y - 14, obj.width + 2, 20);
+    } else if (name === 'main-gate') {
+      shadows.fillStyle(0x18322c, 0.2);
+      shadows.fillRect(obj.x + 8, obj.y - 6, 38, 12);
+      shadows.fillRect(obj.x + 154, obj.y - 6, 38, 12);
+      shadows.fillStyle(0x18322c, 0.11);
+      shadows.fillRect(obj.x + 12, obj.y - 4, obj.width - 16, 10);
+    } else if (
+      name === 'academic-bay'
+      || name === 'academic-end'
+      || name === 'academic-depth'
+      || name === 'campus-frontage'
+      || name === 'main-entry'
+      || name === 'hall-bay'
+      || name === 'residential-dining'
+      || name === 'sports-roof'
+    ) {
+      shadows.fillStyle(0x193530, 0.15);
+      shadows.fillRect(obj.x + 6, obj.y - 4, obj.width + 2, 11);
+    }
+  }
+}
+
+/** Add grounded daylight shadows, animated pond shimmer, cloud shadows, and drifting leaves. */
+export function createCampusAtmosphere(
+  scene: Phaser.Scene,
+  map: GameMap,
+  world: { width: number; height: number },
+  reducedMotion: boolean,
+): AtmosphereHandle {
+  const objectsLayer = map.layers.find(item => item.name === 'Objects');
+  const pathsLayer = map.layers.find(item => item.name === 'Paths');
+  drawStaticCastShadows(scene, map, objectsLayer?.objects ?? []);
+
+  const pond = findPondBounds(map, pathsLayer);
+  const basin = findWaterBasinBounds(map, pathsLayer);
+  const pondFx = pond || basin ? (scene.add.graphics() as GraphicsWithCurves) : null;
+  pondFx?.setDepth(-0.4);
+
+  const boulevardY = findBoulevardCenterY(map, pathsLayer);
+  const trafficFx = !reducedMotion && boulevardY !== null ? (scene.add.graphics() as GraphicsWithCurves) : null;
+  trafficFx?.setDepth(-0.38);
+  const cars: BoulevardCar[] = boulevardY === null ? [] : [
+    { x: world.width * 0.18, y: boulevardY + 18, vx: 68, bodyColor: 0xf4ead3, roofColor: 0xffffff },
+    { x: world.width * 0.78, y: boulevardY - 18, vx: -58, bodyColor: 0x6ba7c4, roofColor: 0xe6f4f8 },
+  ];
+
+  const cloudFx = reducedMotion ? null : (scene.add.graphics() as GraphicsWithCurves);
+  cloudFx?.setDepth(world.height + 2);
+  const clouds: CloudShadow[] = [
+    { x: world.width * 0.15, y: world.height * 0.22, w: 280, h: 110, vx: 11, vy: 2.2 },
+    { x: world.width * 0.55, y: world.height * 0.58, w: 340, h: 130, vx: 9, vy: 1.8 },
+    { x: world.width * 0.85, y: world.height * 0.35, w: 250, h: 95, vx: 12.5, vy: 2.6 },
+  ];
+
+  const leafFx = reducedMotion ? null : (scene.add.graphics() as GraphicsWithCurves);
+  leafFx?.setDepth(world.height + 3);
+  const leafPalette = [0xf2ba54, 0x9cd96b, 0xf2959c, 0x74c668];
+  const leaves: LeafParticle[] = Array.from({ length: 16 }, (_, i) => ({
+    x: ((i * 197 + 83) % Math.max(1, world.width)),
+    y: ((i * 131 + 47) % Math.max(1, world.height)),
+    vx: 10 + (i % 4) * 3.2,
+    vy: 7 + (i % 3) * 2.4,
+    phase: i * 1.13,
+    amp: 4 + (i % 3) * 2,
+    color: leafPalette[i % leafPalette.length] ?? 0x9cd96b,
+    size: i % 3 === 0 ? 3 : 2,
+  }));
+
+  function renderPond(time: number) {
+    if ((!pond && !basin) || !pondFx || typeof pondFx.clear !== 'function') return;
+    pondFx.clear();
+    const t = reducedMotion ? 0 : time / 1000;
+    if (pond) {
+      // Soft expanding ripple rings
+      if (typeof pondFx.lineStyle === 'function' && typeof pondFx.strokeEllipse === 'function') {
+        for (let i = 0; i < 2; i += 1) {
+          const phase = (t * 0.28 + i * 0.5) % 1;
+          const alpha = reducedMotion ? 0.18 : (1 - phase) * 0.32;
+          const rx = 10 + phase * pond.radius * 0.95;
+          const ry = rx * 0.62;
+          const ox = i === 0 ? -12 : 14;
+          const oy = i === 0 ? -6 : 10;
+          pondFx.lineStyle(1.5, 0xd8f6fc, alpha);
+          pondFx.strokeEllipse(pond.cx + ox, pond.cy + oy, rx, ry);
+        }
+      }
+      // Shimmering sunlight glints
+      for (let i = 0; i < 5; i += 1) {
+        const a = reducedMotion ? 0.55 : 0.3 + 0.45 * Math.sin(t * 2.1 + i * 1.4);
+        const gx = pond.cx + Math.cos(i * 1.9) * pond.radius * 0.58 + (reducedMotion ? 0 : Math.sin(t + i) * 2.5);
+        const gy = pond.cy + Math.sin(i * 2.3) * pond.radius * 0.48;
+        pondFx.fillStyle(0xe8fbff, a);
+        pondFx.fillRect(gx - 4, gy, 8 + (i % 2) * 4, 1.5);
+      }
+    }
+    if (basin) {
+      for (let i = 0; i < 8; i += 1) {
+        const a = reducedMotion ? 0.45 : 0.22 + 0.4 * Math.sin(t * 1.8 + i * 1.1);
+        const gx = basin.x + 18 + ((i * 37) % Math.max(24, basin.w - 36)) + (reducedMotion ? 0 : Math.sin(t + i) * 3);
+        const gy = basin.y + 18 + ((i * 43) % Math.max(24, basin.h - 36));
+        pondFx.fillStyle(0xe6fbff, a);
+        pondFx.fillRect(gx, gy, 10 + (i % 3) * 4, 1.5);
+      }
+    }
+  }
+
+  renderPond(0);
+
+  return {
+    update(time: number, deltaMs: number) {
+      renderPond(time);
+      if (reducedMotion) return;
+      const dt = Math.min(deltaMs, 100) / 1000;
+
+      if (trafficFx && typeof trafficFx.clear === 'function') {
+        trafficFx.clear();
+        for (const car of cars) {
+          car.x += car.vx * dt;
+          if (car.vx > 0 && car.x > world.width + 64) car.x = -64;
+          if (car.vx < 0 && car.x < -64) car.x = world.width + 64;
+          const cx = car.x;
+          const cy = car.y;
+          // Ground shadow
+          trafficFx.fillStyle(0x162228, 0.28);
+          trafficFx.fillRect(cx - 21, cy + 5, 42, 7);
+          // Body outline + sunlit sedan silhouette
+          trafficFx.fillStyle(0x1f313d, 1);
+          trafficFx.fillRect(cx - 21, cy - 8, 42, 16);
+          trafficFx.fillStyle(car.bodyColor, 1);
+          trafficFx.fillRect(cx - 19, cy - 6, 38, 12);
+          trafficFx.fillStyle(0x5288a4, 1);
+          trafficFx.fillRect(cx - 11, cy - 5, 22, 10);
+          trafficFx.fillStyle(car.roofColor, 1);
+          trafficFx.fillRect(cx - 7, cy - 4, 14, 8);
+          // Warm headlights facing travel direction
+          trafficFx.fillStyle(0xffe896, 1);
+          if (car.vx > 0) {
+            trafficFx.fillRect(cx + 17, cy - 5, 2, 3);
+            trafficFx.fillRect(cx + 17, cy + 2, 2, 3);
+          } else {
+            trafficFx.fillRect(cx - 19, cy - 5, 2, 3);
+            trafficFx.fillRect(cx - 19, cy + 2, 2, 3);
+          }
+        }
+      }
+
+      if (cloudFx && typeof cloudFx.clear === 'function') {
+        cloudFx.clear();
+        cloudFx.fillStyle(0x16332a, 0.055);
+        for (const cloud of clouds) {
+          cloud.x += cloud.vx * dt;
+          cloud.y += cloud.vy * dt;
+          if (cloud.x - cloud.w / 2 > world.width + 60) cloud.x = -cloud.w / 2 - 40;
+          if (cloud.y - cloud.h / 2 > world.height + 60) cloud.y = -cloud.h / 2 - 40;
+          drawOval(cloudFx, cloud.x, cloud.y, cloud.w, cloud.h);
+          drawOval(cloudFx, cloud.x + cloud.w * 0.24, cloud.y - cloud.h * 0.12, cloud.w * 0.62, cloud.h * 0.72);
+        }
+      }
+
+      if (leafFx && typeof leafFx.clear === 'function') {
+        leafFx.clear();
+        const t = time / 1000;
+        for (const leaf of leaves) {
+          leaf.x += leaf.vx * dt;
+          leaf.y += leaf.vy * dt;
+          if (leaf.x > world.width + 16) leaf.x = -12;
+          if (leaf.y > world.height + 16) leaf.y = -12;
+          const swayX = leaf.x + Math.sin(t * 2.2 + leaf.phase) * leaf.amp;
+          const swayY = leaf.y + Math.cos(t * 1.7 + leaf.phase) * 2;
+          // Ground shadow below floating leaf
+          leafFx.fillStyle(0x1b3a2b, 0.16);
+          leafFx.fillRect(swayX + 2, swayY + 12, leaf.size + 1, 2);
+          // Sunlit leaf / petal
+          leafFx.fillStyle(leaf.color, 0.92);
+          leafFx.fillRect(swayX, swayY, leaf.size + 1, leaf.size);
+        }
+      }
+    },
+  };
+}

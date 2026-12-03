@@ -1,14 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { campusLandmarkName } from './game/campusLabels';
 
 type GameHandle = { setInput(vector: { x: number; y: number }): void; setActive(active: boolean): void; destroy(): void };
 type GameStatus = 'loading' | 'ready' | 'error';
 
-export function GameViewport({ active, reducedMotion }: { active: boolean; reducedMotion: boolean }) {
+export function GameViewport({ active, reducedMotion, mapId, guestName, children }: { active: boolean; reducedMotion: boolean; mapId?: string; guestName?: string; children: ReactNode }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const gameRef = useRef<GameHandle | null>(null);
   const pointerRef = useRef<number | null>(null);
   const activeRef = useRef(active);
   const [status, setStatus] = useState<GameStatus>('loading');
+  const [landmark, setLandmark] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [stick, setStick] = useState({ x: 0, y: 0 });
   const [systemReducedMotion, setSystemReducedMotion] = useState(() => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -35,6 +37,9 @@ export function GameViewport({ active, reducedMotion }: { active: boolean; reduc
       if (cancelled || !containerRef.current) return;
       try {
         const game = mountGame(containerRef.current, {
+          mapId,
+          guestName,
+          onLandmark: mapId === 'campus-cvp' ? setLandmark : undefined,
           reducedMotion: reducedMotion || systemReducedMotion,
           onReady: () => {
             if (cancelled) return;
@@ -50,7 +55,7 @@ export function GameViewport({ active, reducedMotion }: { active: boolean; reduc
       }
     }).catch(fail);
     return () => { cancelled = true; gameRef.current?.destroy(); gameRef.current = null; };
-  }, [attempt, reducedMotion, systemReducedMotion]);
+  }, [attempt, guestName, mapId, reducedMotion, systemReducedMotion]);
 
   useEffect(() => {
     gameRef.current?.setActive(active);
@@ -95,6 +100,10 @@ export function GameViewport({ active, reducedMotion }: { active: boolean; reduc
     {status !== 'ready' && <div className="game-overlay" role={status === 'error' ? 'alert' : 'status'}>
       {status === 'loading' ? <p>Đang tải bản đồ thử nghiệm…</p> : <><p>Không thể tải bản đồ thử nghiệm. Vui lòng thử lại.</p><button className="button button-small" onClick={() => setAttempt(value => value + 1)}>Thử lại</button></>}
     </div>}
+    <div className="immersive-hud">
+      <div className="immersive-hud-row">{children}</div>
+      {status === 'ready' && mapId === 'campus-cvp' && landmark && <p className="campus-landmark" role="status">{campusLandmarkName(landmark)} · vị trí mô phỏng</p>}
+    </div>
     {status === 'ready' && <div className="joystick" aria-label="Cần điều khiển cảm ứng" onPointerDown={event => {
       if (!active || pointerRef.current !== null) return;
       pointerRef.current = event.pointerId;

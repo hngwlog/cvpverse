@@ -1,6 +1,7 @@
 import { HEALTH_PATH, isHealthResponse } from '@cvpverse/shared';
 import { useEffect, useRef, useState } from 'react';
 import { GameViewport } from './GameViewport';
+import { CampusOverview } from './CampusOverview';
 
 type ConnectionState = 'checking' | 'connected' | 'unavailable' | 'invalid';
 type View = 'home' | 'play' | 'profile' | 'settings';
@@ -35,6 +36,9 @@ function PillarIcon({ chapter }: { chapter: string }) {
 export function App() {
   const [connection, setConnection] = useState<ConnectionState>('checking');
   const [view, setView] = useState<View>('home');
+  const mapId = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('map') : null;
+  const campusPreview = mapId === 'campus-cvp';
+  const previewMap = campusPreview ? 'campus-cvp' : mapId === 'campus-asset-test' ? mapId : undefined;
   const [guest, setGuest] = useState('');
   const [name, setName] = useState('');
   const [dialog, setDialog] = useState(false);
@@ -152,21 +156,21 @@ export function App() {
         </div></section>
       </>}
       {view === 'play' && <section className="immersive-game" ref={gameShellRef} aria-label="Thế giới thử nghiệm">
-        <GameViewport active={!dialog && !gamePanel} reducedMotion={reducedMotion} />
-        <div className="immersive-hud"><div className="immersive-identity"><Brand /><span>Khách: {guest || 'Người bạn'}</span></div>
+        <GameViewport active={!dialog && !gamePanel} reducedMotion={reducedMotion} mapId={previewMap} guestName={guest || 'Người bạn'}>
+          <div className="immersive-identity"><Brand /><span>Khách: {guest || 'Người bạn'}</span></div>
           <nav aria-label="Điều khiển trò chơi" className="game-actions">
             <button type="button" onClick={() => openGamePanel('help')}>Hướng dẫn</button>
             <button type="button" onClick={() => openGamePanel('settings')}>Cài đặt</button>
             <button type="button" onClick={() => void toggleFullscreen()}>{fullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}</button>
             <button type="button" onClick={() => { if (document.fullscreenElement === gameShellRef.current) void document.exitFullscreen(); navigate('home'); }}>Về trang chủ</button>
           </nav>
-        </div>
-        <p className="game-disclosure">Cảnh hư cấu · Không phải khuôn viên CVP</p>
+        </GameViewport>
+        <p className="game-disclosure">{campusPreview ? "CVP mô phỏng · Hiện trạng chưa xác minh" : "Cảnh hư cấu · Không phải khuôn viên CVP"}</p>
         <p id="game-instructions" className="game-instructions">WASD / phím mũi tên để di chuyển · Cảm ứng: giữ và kéo cần điều khiển</p>
         {fullscreenError && <p className="fullscreen-note" role="status">Trình duyệt không hỗ trợ toàn màn hình; bạn vẫn có thể chơi trong cửa sổ.</p>}
         {gamePanel && <div className="game-panel-backdrop"><div className="game-panel" ref={gamePanelRef} role="dialog" aria-modal="true" aria-labelledby="game-panel-title">
           <button className="close" type="button" onClick={() => setGamePanel(null)} aria-label="Đóng">×</button>
-          {gamePanel === 'help' ? <><h2 id="game-panel-title">Cùng dạo bước</h2><p>Chọn khu vực trò chơi rồi dùng WASD hoặc phím mũi tên để di chuyển. Trên màn hình cảm ứng, giữ và kéo cần điều khiển.</p><p>Đây là không gian hư cấu để thử nghiệm, không mô tả khuôn viên CVP.</p></> : <><h2 id="game-panel-title">Cài đặt</h2><label className="setting"><span><strong>Âm thanh</strong><small>Âm thanh sẽ có trong phiên bản sau.</small></span><input type="checkbox" role="switch" checked={sound} onChange={e => setSound(e.target.checked)} /></label><label className="setting"><span><strong>Giảm chuyển động</strong><small>Hạn chế chuyển động trong giao diện.</small></span><input type="checkbox" role="switch" checked={reducedMotion} onChange={e => setReducedMotion(e.target.checked)} /></label><p className="setting-note">Lựa chọn được lưu trên thiết bị này, nếu trình duyệt cho phép.</p></>}
+          {gamePanel === 'help' ? <><h2 id="game-panel-title">Cùng dạo bước</h2><p>Chọn khu vực trò chơi rồi dùng WASD hoặc phím mũi tên để di chuyển. Trên màn hình cảm ứng, giữ và kéo cần điều khiển.</p>{campusPreview ? <><p>Vị trí tương đối tham chiếu hồ sơ kiến trúc lịch sử. Hướng cầu và cụm hồ–bậc lấy từ sơ đồ lịch sử. Tỷ lệ, số bậc và lối đi được cách điệu; hiện trạng chưa xác minh.</p><CampusOverview /></> : <p>Đây là không gian hư cấu để thử nghiệm, không mô tả khuôn viên CVP.</p>}</> : <><h2 id="game-panel-title">Cài đặt</h2><label className="setting"><span><strong>Âm thanh</strong><small>Âm thanh sẽ có trong phiên bản sau.</small></span><input type="checkbox" role="switch" checked={sound} onChange={e => setSound(e.target.checked)} /></label><label className="setting"><span><strong>Giảm chuyển động</strong><small>Hạn chế chuyển động trong giao diện.</small></span><input type="checkbox" role="switch" checked={reducedMotion} onChange={e => setReducedMotion(e.target.checked)} /></label><p className="setting-note">Lựa chọn được lưu trên thiết bị này, nếu trình duyệt cho phép.</p></>}
         </div></div>}
       </section>}
       {view === 'profile' && <section className="page-width inner-page narrow"><p className="eyebrow">MỘT CHÚT VỀ BẠN</p><h1>Góc <em>của mình.</em></h1><p className="lead">Một chỗ nhỏ dành riêng cho câu chuyện của bạn.</p><div className="panel profile-panel"><div className="avatar" aria-hidden="true">✦</div><div><span className="badge">KHÁCH GHÉ THĂM</span><h2>{guest || 'Người bạn mới'}</h2><p>{guest ? 'Tên này chỉ tồn tại trong phiên hiện tại trên thiết bị này.' : 'Chọn một tên gọi để bắt đầu chuyến ghé thăm.'}</p><button className="button button-small" onClick={openGuest}>{guest ? 'Đổi tên khách' : 'Chọn tên khách'} →</button></div></div><div className="notice"><strong>Hồ sơ và thẻ nhân vật · Sắp ra mắt</strong><p>Hiện chưa có tài khoản hay hồ sơ được lưu trên máy chủ.</p></div></section>}

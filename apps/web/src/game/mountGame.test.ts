@@ -11,6 +11,8 @@ const mock = vi.hoisted(() => ({
   objectDepth: vi.fn(),
   playerDepth: vi.fn(),
   bounds: vi.fn(),
+  text: vi.fn(),
+  textPos: vi.fn(),
   failWorld: true,
 }));
 vi.mock('phaser', () => {
@@ -18,13 +20,31 @@ vi.mock('phaser', () => {
     add = {
       graphics: () => {
         if (mock.failWorld) throw new Error('cannot create world');
-        const graphics = { fillStyle: () => graphics, fillRect: () => graphics, setDepth: (depth: number) => { mock.objectDepth(depth); return graphics; } };
+        const graphics = {
+          fillStyle: () => graphics,
+          fillRect: () => graphics,
+          fillEllipse: () => graphics,
+          lineStyle: () => graphics,
+          strokeEllipse: () => graphics,
+          clear: () => graphics,
+          setDepth: (depth: number) => { mock.objectDepth(depth); return graphics; },
+        };
         return graphics;
       },
       image: () => {
         if (mock.failWorld) throw new Error('cannot create world');
         const image = { setOrigin: () => image, setDisplaySize: () => image, setPosition: (...args: number[]) => { mock.position(...args); return image; }, setDepth: (depth: number) => { mock.playerDepth(depth); return image; }, setTexture: () => image };
         return image;
+      },
+      text: (...args: unknown[]) => {
+        if (mock.failWorld) throw new Error('cannot create world');
+        mock.text(...args);
+        const label = {
+          setOrigin: () => label,
+          setDepth: () => label,
+          setPosition: (...pos: number[]) => { mock.textPos(...pos); return label; },
+        };
+        return label;
       },
     };
     cameras = { main: { setZoom: vi.fn(), setBounds: (...args: number[]) => { mock.bounds(...args); return { startFollow: mock.follow }; } } };
@@ -153,5 +173,43 @@ describe('game scene lifecycle', () => {
     expect(mock.position.mock.lastCall).toEqual(moved);
     handle.destroy();
     vi.restoreAllMocks();
+  });
+  it('draws campus shadows, respects reduced motion for ambient particles, and tracks guest nameplate', () => {
+    prepareObserver();
+    mock.failWorld = false;
+    const activeHandle = mountGame(document.createElement('div'), {
+      onReady: vi.fn(),
+      onError: vi.fn(),
+      mapId: 'campus-cvp',
+      guestName: 'Mây',
+      reducedMotion: false,
+    });
+    const activeScene = campus();
+    activeScene.create();
+    const activeDepths = mock.objectDepth.mock.calls.map(([depth]) => depth as number);
+    expect(activeDepths).toContain(-0.5);
+    expect(activeDepths).toContain(-0.4);
+    expect(activeDepths).toContain(-0.38);
+    expect(activeDepths).toContain(1346);
+    expect(activeDepths).toContain(1347);
+    expect(mock.text).toHaveBeenCalledWith(704, 1176, 'Mây', expect.anything());
+    activeScene.update(16, 16);
+    expect(mock.textPos).toHaveBeenLastCalledWith(704, 1176);
+    activeHandle.destroy();
+
+    mock.objectDepth.mockClear();
+    const calmHandle = mountGame(document.createElement('div'), {
+      onReady: vi.fn(),
+      onError: vi.fn(),
+      mapId: 'campus-cvp',
+      reducedMotion: true,
+    });
+    campus().create();
+    const calmDepths = mock.objectDepth.mock.calls.map(([depth]) => depth as number);
+    expect(calmDepths).toContain(-0.5);
+    expect(calmDepths).not.toContain(-0.38);
+    expect(calmDepths).not.toContain(1346);
+    expect(calmDepths).not.toContain(1347);
+    calmHandle.destroy();
   });
 });
