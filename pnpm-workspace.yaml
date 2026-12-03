@@ -5,3 +5,5 @@ onlyBuiltDependencies:
   - esbuild
 overrides:
   vite: 6.4.6
+patchedDependencies:
+  phaser@3.90.0: patches/phaser@3.90.0.patch

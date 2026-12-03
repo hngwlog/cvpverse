@@ -1,6 +1,6 @@
 # CVPverse
 
-Dự án trò chơi trình duyệt độc lập do cộng đồng thực hiện, lấy cảm hứng từ THPT Chuyên Vĩnh Phúc; không phải sản phẩm chính thức của nhà trường. M02 cung cấp giao diện khách và API kiểm tra sức khỏe; thế giới trò chơi chưa được triển khai.
+Dự án trò chơi trình duyệt độc lập do cộng đồng thực hiện, lấy cảm hứng từ THPT Chuyên Vĩnh Phúc; không phải sản phẩm chính thức của nhà trường. M03 bổ sung thế giới thử nghiệm hư cấu một người chơi; đây không phải bản đồ khuôn viên CVP.
 
 ## Chuẩn bị
 
@@ -26,4 +26,4 @@ pnpm exec playwright install chromium
 pnpm test:e2e
 ```
 
-Playwright tự khởi động web và API trên các cổng mặc định; dừng các tiến trình đang dùng cổng 5173 và 3001 trước khi chạy. Xem [hướng dẫn kiểm thử M02](docs/qa/M02.md), [M01](docs/qa/M01.md) và [kiến trúc](docs/ARCHITECTURE.md).
+Trong thế giới thử nghiệm, chọn vùng trò chơi rồi dùng WASD hoặc phím mũi tên; trên màn hình cảm ứng, giữ và kéo cần điều khiển. Playwright tự khởi động web và API trên các cổng mặc định; dừng các tiến trình đang dùng cổng 5173 và 3001 trước khi chạy. Xem [hướng dẫn kiểm thử M03](docs/qa/M03.md), [M02](docs/qa/M02.md), [M01](docs/qa/M01.md) và [kiến trúc](docs/ARCHITECTURE.md).

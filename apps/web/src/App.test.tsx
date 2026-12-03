@@ -4,6 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HEALTH_PATH } from '@cvpverse/shared';
 import { App } from './App';
 
+const game = vi.hoisted(() => ({ destroy: vi.fn(), setInput: vi.fn(), setActive: vi.fn(), mount: vi.fn() }));
+vi.mock('./game/mountGame', () => ({ mountGame: game.mount }));
+
 let container: HTMLDivElement;
 let root: Root;
 
@@ -64,6 +67,14 @@ describe('giao diện khách', () => {
     localStorage.clear();
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ status: 'ok' }) }));
     vi.stubGlobal('scrollTo', vi.fn());
+    game.mount.mockReset();
+    game.destroy.mockClear();
+    game.setInput.mockClear();
+    game.setActive.mockClear();
+    game.mount.mockImplementation((_container, callbacks: { onReady: () => void }) => {
+      callbacks.onReady();
+      return { destroy: game.destroy, setInput: game.setInput, setActive: game.setActive };
+    });
   });
 
   it('giới thiệu cảnh hư cấu và bốn nội dung đang xây dựng', async () => {
@@ -85,9 +96,77 @@ describe('giao diện khách', () => {
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
     await act(async () => { setter?.call(input, 'Mây'); input.dispatchEvent(new Event('input', { bubbles: true })); });
     await act(async () => container.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
-    expect(container.textContent).toContain('Chào bạn, Mây!');
+    expect(container.textContent).toContain('Khách: Mây');
     expect(container.querySelector('[role="dialog"]')).toBeNull();
-    expect(container.textContent).toContain('SẮP RA MẮT');
+    expect(container.textContent).toContain('Cảnh hư cấu');
+    expect(container.querySelector('[aria-label="Khu vực trò chơi thử nghiệm"]')).not.toBeNull();
+    expect(game.mount).toHaveBeenCalledOnce();
+    const home = Array.from(container.querySelectorAll('button')).find(item => item.textContent?.includes('Về trang chủ'));
+    await act(async () => home?.click());
+    expect(game.destroy).toHaveBeenCalledOnce();
+  });
+
+  it('tạm dừng điều khiển khi mở hướng dẫn và trả tiêu điểm khi đóng', async () => {
+    await render();
+    const start = Array.from(container.querySelectorAll('button')).find(item => item.textContent?.includes('Bắt đầu hành trình'));
+    await act(async () => start?.click());
+    await act(async () => container.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    const help = Array.from(container.querySelectorAll('button')).find(item => item.textContent === 'Hướng dẫn');
+    help?.focus();
+    await act(async () => help?.click());
+    expect(container.querySelector('[role="dialog"]')?.textContent).toContain('Cùng dạo bước');
+    expect(game.setActive).toHaveBeenLastCalledWith(false);
+    await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    expect(game.setActive).toHaveBeenLastCalledWith(true);
+    expect(document.activeElement).toBe(help);
+  });
+
+  it('giải thích khi trình duyệt không hỗ trợ toàn màn hình', async () => {
+    await render();
+    const start = Array.from(container.querySelectorAll('button')).find(item => item.textContent?.includes('Bắt đầu hành trình'));
+    await act(async () => start?.click());
+    await act(async () => container.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    const button = Array.from(container.querySelectorAll('button')).find(item => item.textContent === 'Toàn màn hình');
+    await act(async () => button?.click());
+    expect(container.textContent).toContain('Trình duyệt không hỗ trợ toàn màn hình');
+  });
+
+  it('hiển thị lỗi khởi tạo và cho phép thử lại', async () => {
+    game.mount.mockImplementationOnce(() => { throw new Error('Không thể khởi tạo'); });
+    await render();
+    const start = Array.from(container.querySelectorAll('button')).find(item => item.textContent?.includes('Bắt đầu hành trình'));
+    await act(async () => start?.click());
+    await act(async () => container.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('Không thể mở thế giới');
+    const retry = Array.from(container.querySelectorAll('button')).find(item => item.textContent === 'Thử lại');
+    await act(async () => retry?.click());
+    expect(game.mount).toHaveBeenCalledTimes(2);
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('truyền lựa chọn giảm chuyển động của khách vào trò chơi', async () => {
+    localStorage.setItem('cvp-reduced-motion', 'true');
+    await render();
+    const start = Array.from(container.querySelectorAll('button')).find(item => item.textContent?.includes('Bắt đầu hành trình'));
+    await act(async () => start?.click());
+    await act(async () => container.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    expect(game.mount).toHaveBeenCalledWith(expect.any(HTMLElement), expect.objectContaining({ reducedMotion: true }));
+  });
+
+  it('áp dụng thay đổi giảm chuyển động của hệ thống khi đang chơi', async () => {
+    let listener: (() => void) | undefined;
+    const query = { matches: false, addEventListener: vi.fn((_type: string, callback: () => void) => { listener = callback; }), removeEventListener: vi.fn() };
+    vi.stubGlobal('matchMedia', vi.fn(() => query));
+    await render();
+    const start = Array.from(container.querySelectorAll('button')).find(item => item.textContent?.includes('Bắt đầu hành trình'));
+    await act(async () => start?.click());
+    await act(async () => container.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    expect(game.mount).toHaveBeenLastCalledWith(expect.any(HTMLElement), expect.objectContaining({ reducedMotion: false }));
+    query.matches = true;
+    await act(async () => listener?.());
+    expect(game.destroy).toHaveBeenCalledOnce();
+    expect(game.mount).toHaveBeenLastCalledWith(expect.any(HTMLElement), expect.objectContaining({ reducedMotion: true }));
   });
 
   it('đóng hộp thoại bằng Escape và trả lại tiêu điểm', async () => {

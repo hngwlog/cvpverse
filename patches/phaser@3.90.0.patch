@@ -1,0 +1,117 @@
+diff --git a/dist/phaser.esm.js b/dist/phaser.esm.js
+index 32e7581fdc4690a2f0017078167a58940d74e4e9..ecbd32f007418e61675f2302c47354e9972f6075 100644
+--- a/dist/phaser.esm.js
++++ b/dist/phaser.esm.js
+@@ -18445,16 +18445,32 @@ var VisibilityHandler = function (game)
+         document.addEventListener(hiddenVar, onChange, false);
+     }
+ 
+-    window.onblur = function ()
++    var onBlur = function ()
+     {
+         eventEmitter.emit(Events.BLUR);
+     };
+ 
+-    window.onfocus = function ()
++    var onFocus = function ()
+     {
+         eventEmitter.emit(Events.FOCUS);
+     };
+ 
++    window.addEventListener('blur', onBlur, false);
++    window.addEventListener('focus', onFocus, false);
++
++    // Each game owns its handlers. Do not overwrite unrelated window handlers,
++    // and release the closures when this instance finishes destruction.
++    eventEmitter.once(Events.DESTROY, function ()
++    {
++        if (hiddenVar)
++        {
++            document.removeEventListener(hiddenVar, onChange, false);
++        }
++
++        window.removeEventListener('blur', onBlur, false);
++        window.removeEventListener('focus', onFocus, false);
++    });
++
+     //  Automatically give the window focus unless config says otherwise
+     if (window.focus && game.config.autoFocus)
+     {
+diff --git a/dist/phaser.js b/dist/phaser.js
+index 51b14586752442a8d3f99339d4c9e04949378c86..ed73096cec0fe65b4e81dc7fecdb53dfaae2291f 100644
+--- a/dist/phaser.js
++++ b/dist/phaser.js
+@@ -18457,16 +18457,32 @@ var VisibilityHandler = function (game)
+         document.addEventListener(hiddenVar, onChange, false);
+     }
+ 
+-    window.onblur = function ()
++    var onBlur = function ()
+     {
+         eventEmitter.emit(Events.BLUR);
+     };
+ 
+-    window.onfocus = function ()
++    var onFocus = function ()
+     {
+         eventEmitter.emit(Events.FOCUS);
+     };
+ 
++    window.addEventListener('blur', onBlur, false);
++    window.addEventListener('focus', onFocus, false);
++
++    // Each game owns its handlers. Do not overwrite unrelated window handlers,
++    // and release the closures when this instance finishes destruction.
++    eventEmitter.once(Events.DESTROY, function ()
++    {
++        if (hiddenVar)
++        {
++            document.removeEventListener(hiddenVar, onChange, false);
++        }
++
++        window.removeEventListener('blur', onBlur, false);
++        window.removeEventListener('focus', onFocus, false);
++    });
++
+     //  Automatically give the window focus unless config says otherwise
+     if (window.focus && game.config.autoFocus)
+     {
+diff --git a/src/core/VisibilityHandler.js b/src/core/VisibilityHandler.js
+index 4c2e9cd48083198fcee262666049203d6eed84b8..83b63388b6402faf8ee37596ee1a1609b9950f00 100644
+--- a/src/core/VisibilityHandler.js
++++ b/src/core/VisibilityHandler.js
+@@ -65,16 +65,32 @@ var VisibilityHandler = function (game)
+         document.addEventListener(hiddenVar, onChange, false);
+     }
+ 
+-    window.onblur = function ()
++    var onBlur = function ()
+     {
+         eventEmitter.emit(Events.BLUR);
+     };
+ 
+-    window.onfocus = function ()
++    var onFocus = function ()
+     {
+         eventEmitter.emit(Events.FOCUS);
+     };
+ 
++    window.addEventListener('blur', onBlur, false);
++    window.addEventListener('focus', onFocus, false);
++
++    // Each game owns its handlers. Do not overwrite unrelated window handlers,
++    // and release the closures when this instance finishes destruction.
++    eventEmitter.once(Events.DESTROY, function ()
++    {
++        if (hiddenVar)
++        {
++            document.removeEventListener(hiddenVar, onChange, false);
++        }
++
++        window.removeEventListener('blur', onBlur, false);
++        window.removeEventListener('focus', onFocus, false);
++    });
++
+     //  Automatically give the window focus unless config says otherwise
+     if (window.focus && game.config.autoFocus)
+     {

@@ -15,3 +15,29 @@
 @media(max-width:800px){.hero{width:min(100% - 2rem,1200px);grid-template-columns:1fr;gap:2rem}}
 @media(max-width:480px){.hero h1{font-size:clamp(2rem,10vw,2.8rem)}}
 @media (min-width:481px) and (max-width:800px){.hero{width:min(100% - 3rem,1200px)}}
+
+/* M03: React HUD and touch controls remain separate from the game canvas. */
+.game-frame{position:relative;min-width:0;align-self:start;border:6px solid #fffdf7;outline:2px solid #9dbba6;box-shadow:5px 5px 0 #d7e5d7;background:#dceadf;overflow:hidden}
+.game-frame .game-viewport{display:block;position:relative;width:100%;height:clamp(340px,55vw,520px);min-height:0;padding:0;border:0;outline:0;box-shadow:none;overflow:hidden}
+.game-viewport canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
+.game-hud{position:absolute;top:.75rem;left:.75rem;right:.75rem;display:flex;justify-content:space-between;gap:.5rem;pointer-events:none;color:#fffdf4;font-size:.65rem;font-weight:800;letter-spacing:.04em;text-shadow:1px 1px #234b46}
+.game-hud span{background:#234b46e8;padding:.45rem .55rem}
+.game-overlay{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:1rem;text-align:center;padding:1rem;background:#e4eee7;color:#234b78;font-weight:700;z-index:2}
+.joystick{position:absolute;bottom:1rem;left:1rem;width:112px;height:112px;border:3px solid #fffdf4;background:#234b78bb;box-shadow:3px 3px 0 #234b7855;touch-action:none;user-select:none;display:none;place-items:center}
+.joystick-knob{display:block;width:42px;height:42px;background:#f7f5ec;border:3px solid #739a79;pointer-events:none}
+@media (pointer:coarse){.joystick{display:grid}}
+@media(max-width:800px){.game-frame .game-viewport{height:clamp(300px,65vw,480px)}.game-hud{font-size:.58rem}.game-hud span:last-child{max-width:55%;text-align:right}}
+.game-viewport:focus-visible{outline:3px solid #c17b30;outline-offset:-4px}
+
+/* Immersive play mode is isolated from the approved website layout. */
+.immersive-game{position:fixed;inset:0;z-index:20;height:100vh;height:100dvh;overflow:hidden;background:#dceadf}
+.immersive-game .game-frame{position:absolute;inset:0;width:100%;height:100%;align-self:stretch;border:0;outline:0;box-shadow:none}
+.immersive-game .game-viewport{width:100%;height:100%;min-height:0}
+.immersive-hud{position:absolute;z-index:3;top:max(.75rem,env(safe-area-inset-top));left:max(.75rem,env(safe-area-inset-left));right:max(.75rem,env(safe-area-inset-right));display:flex;justify-content:space-between;align-items:flex-start;gap:.5rem;pointer-events:none}
+.immersive-identity,.game-actions button,.game-disclosure,.game-instructions,.fullscreen-note{background:#173d36ed;color:#fffdf4;border:2px solid #b7cfb7;box-shadow:3px 3px 0 #173d3680}
+.immersive-identity{padding:.45rem .65rem;display:flex;align-items:center;gap:.75rem;min-height:44px}.immersive-identity .brand{color:#fffdf4;font-size:1.1rem}.immersive-identity .brand-mark{width:30px;height:30px;outline:0;border:1px solid #fffdf4}.immersive-identity .brand small{display:none}.immersive-identity>span:last-child{font-size:.8rem;max-width:12rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.game-actions{display:flex;gap:.4rem;flex-wrap:wrap;justify-content:flex-end;pointer-events:auto}.game-actions button{min-height:44px;padding:.45rem .65rem;font-weight:700}.game-actions button:hover{background:#315e4f}
+.game-disclosure,.game-instructions,.fullscreen-note{position:absolute;z-index:2;margin:0;padding:.4rem .6rem;font-size:.75rem;line-height:1.4;pointer-events:none}.game-disclosure{bottom:max(.75rem,env(safe-area-inset-bottom));right:max(.75rem,env(safe-area-inset-right))}.game-instructions{bottom:max(.75rem,env(safe-area-inset-bottom));left:max(.75rem,env(safe-area-inset-left))}.fullscreen-note{top:5rem;right:1rem;max-width:20rem}
+.game-panel-backdrop{position:absolute;z-index:5;inset:0;display:grid;place-items:center;background:#173a4bb8;padding:1rem}.game-panel{position:relative;width:min(100%,440px);max-height:100%;overflow:auto;padding:1.5rem;background:#fffdf7;border:2px solid #b9cdbd;box-shadow:5px 5px 0 #173d3670;color:#234b78}.game-panel h2{font:700 1.6rem Georgia,serif;margin:.25rem 3rem 1rem 0}.game-panel p{line-height:1.6;color:#536d6c}.game-panel .setting{padding:.8rem 0}
+@media(max-width:800px){.immersive-hud{flex-direction:column}.immersive-identity{min-height:36px;padding:.25rem .5rem}.game-actions{justify-content:flex-start}.game-actions button{font-size:.78rem;padding:.35rem .5rem}.game-instructions{display:none}.immersive-game .joystick{bottom:max(1.2rem,env(safe-area-inset-bottom));left:max(1.2rem,env(safe-area-inset-left))}.game-disclosure{max-width:48%;text-align:right;font-size:.65rem}}
+@media(max-height:500px){.immersive-hud{flex-direction:row}.immersive-identity>span:last-child{max-width:6rem}.game-actions button{min-height:40px}.game-disclosure{font-size:.6rem}.game-panel{padding:1rem}.game-panel .setting{padding:.4rem 0}}
