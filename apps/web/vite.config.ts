@@ -7,7 +7,10 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
-    proxy: { '/health': 'http://127.0.0.1:3001' },
+    proxy: {
+      '/health': 'http://127.0.0.1:3001',
+      '/api': 'http://127.0.0.1:3001',
+    },
   },
   test: { environment: 'jsdom' },
 });

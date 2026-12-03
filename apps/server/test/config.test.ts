@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readConfig } from '../src/config.js';
+import { readAuthOptions, readConfig } from '../src/config.js';
 
 describe('server configuration', () => {
   it('uses local development defaults', () => {
@@ -16,5 +16,22 @@ describe('server configuration', () => {
 
   it.each(['', 'local host', 'http://localhost'])('rejects invalid host %j', (HOST) => {
     expect(() => readConfig({ HOST })).toThrow('HOST');
+  });
+
+  it('reads optional auth and Messenger verification env variables safely', () => {
+    expect(readAuthOptions({})).toEqual({
+      googleClientId: null,
+      adminReviewToken: null,
+      messengerAdminUrl: null,
+      dataFile: null,
+    });
+    expect(readAuthOptions({
+      MESSENGER_ADMIN_URL: 'https://m.me/cvpverse',
+      ADMIN_REVIEW_TOKEN: 'secret-token',
+    })).toMatchObject({
+      messengerAdminUrl: 'https://m.me/cvpverse',
+      adminReviewToken: 'secret-token',
+    });
+    expect(() => readAuthOptions({ MESSENGER_ADMIN_URL: 'http://m.me/insecure' })).toThrow('https://');
   });
 });

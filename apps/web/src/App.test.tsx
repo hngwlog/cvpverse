@@ -217,4 +217,97 @@ describe('giao diện khách', () => {
     expect(localStorage.getItem('cvp-reduced-motion')).toBe('true');
     expect(container.querySelector('.reduce-motion')).not.toBeNull();
   });
+
+  it('cho phép đăng nhập bằng Gmail, gửi yêu cầu xác thực Messenger và không hiển thị email công khai', async () => {
+    const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+      if (url === HEALTH_PATH) return { ok: true, json: async () => ({ status: 'ok' }) };
+      if (url === '/api/auth/config') {
+        return {
+          ok: true,
+          json: async () => ({
+            googleClientId: null,
+            devGmailLoginEnabled: true,
+            messengerAdminUrl: 'https://m.me/cvpverse',
+            messengerConfigured: true,
+          }),
+        };
+      }
+      if (url === '/api/auth/session') return { ok: true, json: async () => ({ user: null }) };
+      if (url === '/api/auth/gmail') {
+        return {
+          ok: true,
+          json: async () => ({
+            user: {
+              id: 'usr_1',
+              displayName: 'Minh Anh',
+              authMode: 'gmail',
+              verificationStatus: 'unverified',
+              verificationCode: 'CVP-9K2M4P',
+              classCohort: 'K33 · Toán',
+            },
+          }),
+        };
+      }
+      if (url === '/api/verification/request') {
+        return {
+          ok: true,
+          json: async () => ({
+            user: {
+              id: 'usr_1',
+              displayName: 'Minh Anh',
+              authMode: 'gmail',
+              verificationStatus: 'pending',
+              verificationCode: 'CVP-9K2M4P',
+              classCohort: 'K33 · Toán',
+              messengerHandle: 'fb.com/minhanh.cvp',
+            },
+            request: {
+              id: 'ver_1',
+              userId: 'usr_1',
+              displayName: 'Minh Anh',
+              verificationCode: 'CVP-9K2M4P',
+              messengerHandle: 'fb.com/minhanh.cvp',
+              status: 'pending',
+              createdAt: '2026-12-04T02:00:00.000Z',
+            },
+          }),
+        };
+      }
+      return { ok: false, json: async () => ({ error: 'Not found' }) };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await render();
+    const gmailBtn = Array.from(container.querySelectorAll('button')).find(item => item.textContent?.includes('Đăng nhập bằng Gmail'));
+    await act(async () => gmailBtn?.click());
+
+    const emailInput = container.querySelector<HTMLInputElement>('#gmail-email');
+    const nameInput = container.querySelector<HTMLInputElement>('#gmail-name');
+    const cohortInput = container.querySelector<HTMLInputElement>('#gmail-cohort');
+    if (!emailInput || !nameInput || !cohortInput) throw new Error('Missing Gmail inputs');
+
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    await act(async () => {
+      setter?.call(emailInput, 'minhanh.cvp@gmail.com');
+      emailInput.dispatchEvent(new Event('input', { bubbles: true }));
+      setter?.call(nameInput, 'Minh Anh');
+      nameInput.dispatchEvent(new Event('input', { bubbles: true }));
+      setter?.call(cohortInput, 'K33 · Toán');
+      cohortInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => container.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+
+    expect(container.textContent).toContain('Minh Anh');
+    expect(container.textContent).toContain('CVP-9K2M4P');
+    expect(container.textContent).not.toContain('minhanh.cvp@gmail.com');
+
+    const messengerInput = container.querySelector<HTMLInputElement>('#verify-messenger');
+    if (!messengerInput) throw new Error('Missing Messenger input');
+    await act(async () => {
+      setter?.call(messengerInput, 'fb.com/minhanh.cvp');
+      messengerInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => container.querySelector('.verify-form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    expect(container.textContent).toContain('Đang chờ admin duyệt');
+  });
 });
