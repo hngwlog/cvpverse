@@ -22,7 +22,8 @@ vi.mock('phaser', () => {
         return graphics;
       },
       image: () => {
-        const image = { setOrigin: () => image, setPosition: (...args: number[]) => { mock.position(...args); return image; }, setDepth: (depth: number) => { mock.playerDepth(depth); return image; }, setTexture: () => image };
+        if (mock.failWorld) throw new Error('cannot create world');
+        const image = { setOrigin: () => image, setDisplaySize: () => image, setPosition: (...args: number[]) => { mock.position(...args); return image; }, setDepth: (depth: number) => { mock.playerDepth(depth); return image; }, setTexture: () => image };
         return image;
       },
     };
@@ -88,19 +89,15 @@ describe('game scene lifecycle', () => {
     handle.destroy();
   });
   it('sets camera world bounds and sorts scenery and player by foot depth', async () => {
-    const { WORLD, BUILDINGS, TREES, BENCHES } = await import('./world');
     prepareObserver();
     mock.failWorld = false;
     const handle = mountGame(document.createElement('div'), { onReady: vi.fn(), onError: vi.fn() });
     const scene = campus();
     scene.create();
-    expect(mock.bounds).toHaveBeenCalledWith(WORLD.x, WORLD.y, WORLD.width, WORLD.height);
+    expect(mock.bounds).toHaveBeenCalledWith(0, 0, 1280, 960);
     expect(mock.follow).toHaveBeenCalled();
-    expect(mock.objectDepth.mock.calls.map(([depth]) => depth)).toEqual([
-      ...BUILDINGS.map(building => building.y + building.height),
-      ...TREES.map(tree => tree.y),
-      ...BENCHES.map(bench => bench.y),
-    ]);
+    expect(mock.playerDepth.mock.calls.map(([depth]) => depth)).toContain(295);
+    expect(mock.playerDepth.mock.calls.map(([depth]) => depth)).toContain(410);
     scene.update(16, 16);
     expect(mock.playerDepth).toHaveBeenLastCalledWith(590);
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 's' }));
@@ -108,6 +105,32 @@ describe('game scene lifecycle', () => {
     expect(mock.playerDepth).toHaveBeenLastCalledWith(mock.position.mock.lastCall?.[1]);
     expect(mock.playerDepth.mock.lastCall?.[0]).toBeGreaterThan(590);
     handle.destroy();
+  });
+  it('initializes a second map with its own bounds and spawn', () => {
+    prepareObserver();
+    mock.failWorld = false;
+    const onReady = vi.fn();
+    const handle = mountGame(document.createElement('div'), { onReady, onError: vi.fn(), mapId: 'fixture' });
+    const scene = campus();
+    scene.create();
+    scene.update(16, 16);
+    expect(onReady).toHaveBeenCalledOnce();
+    expect(mock.bounds).toHaveBeenCalledWith(0, 0, 512, 384);
+    expect(mock.position).toHaveBeenLastCalledWith(100, 250);
+    handle.destroy();
+  });
+  it('reports an unknown map and can recover on a fresh mount', () => {
+    prepareObserver();
+    mock.failWorld = false;
+    const onError = vi.fn();
+    const failed = mountGame(document.createElement('div'), { onReady: vi.fn(), onError, mapId: 'missing' });
+    expect(onError).toHaveBeenCalledOnce();
+    failed.destroy();
+    const onReady = vi.fn();
+    const recovered = mountGame(document.createElement('div'), { onReady, onError: vi.fn() });
+    campus().create();
+    expect(onReady).toHaveBeenCalledOnce();
+    recovered.destroy();
   });
   it.each(['blur', 'hidden', 'overlay'])('clears held keyboard and touch input on %s', (reason) => {
     prepareObserver();

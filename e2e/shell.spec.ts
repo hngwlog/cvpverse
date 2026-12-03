@@ -27,7 +27,7 @@ test('game releases document visibility listeners on repeated exits', async ({ p
   await page.getByRole('button', { name: /Tiếp tục với tư cách khách/ }).click();
   for (let i = 0; i < 3; i += 1) {
     await expect(page.locator('.game-viewport canvas')).toHaveCount(1);
-    await expect(page.getByText('Đang mở thế giới thử nghiệm…')).toBeHidden();
+    await expect(page.getByText('Đang tải bản đồ thử nghiệm…')).toBeHidden();
     await page.getByRole('button', { name: /Về trang chủ/ }).click();
     await expect(page.locator('canvas')).toHaveCount(0);
     await expect.poll(count).toBe(baseline);
@@ -111,7 +111,7 @@ test('game moves and remounts without duplicate canvases', async ({ page }) => {
   const viewport = page.locator('.game-viewport');
   const canvas = viewport.locator('canvas');
   await expect(canvas).toHaveCount(1);
-  await expect(page.getByText('Đang mở thế giới thử nghiệm…')).toBeHidden();
+  await expect(page.getByText('Đang tải bản đồ thử nghiệm…')).toBeHidden();
   const box = await canvas.boundingBox();
   expect(box).not.toBeNull();
   expect(box?.width).toBeGreaterThan(300);
@@ -128,7 +128,7 @@ test('game moves and remounts without duplicate canvases', async ({ page }) => {
     await expect(page.locator('canvas')).toHaveCount(0);
     await page.getByRole('navigation').getByRole('button', { name: 'Khám phá' }).click();
     await expect(page.locator('.game-viewport canvas')).toHaveCount(1);
-    await expect(page.getByText('Đang mở thế giới thử nghiệm…')).toBeHidden();
+    await expect(page.getByText('Đang tải bản đồ thử nghiệm…')).toBeHidden();
   }
   expect(errors).toEqual([]);
 });

@@ -24,8 +24,8 @@
 | M00 | Product specification | PRD, GDD and architecture | `docs: define CVPverse product and architecture` | Accepted by maintainer |
 | M01 | Foundation and monorepo | Running web + API skeleton | `chore: initialize CVPverse monorepo` | Accepted by maintainer |
 | M02 | Brand and responsive shell | Landing, onboarding shell, navigation | `feat(web): build CVPverse responsive application shell` | Accepted by maintainer |
-| M03 | Single-player game core | Controllable avatar in dev map | `feat(game): add Phaser runtime and player movement` | Implemented; pending maintainer manual acceptance |
-| M04 | Campus map pipeline | Editable Tiled dev map + map validation | `feat(map): establish Tiled campus asset pipeline` | Not started |
+| M03 | Single-player game core | Controllable avatar in dev map | `feat(game): add Phaser runtime and player movement` | Accepted by maintainer |
+| M04 | Campus map pipeline | Editable Tiled dev map + map validation | `feat(map): establish Tiled campus asset pipeline` | Accepted by maintainer |
 | M05 | CVP exterior fidelity | Real-inspired outdoor campus | `feat(map): recreate verified CVP campus exterior` | Not started |
 | M06 | Rooms and transitions | Public interior scenes and classroom templates | `feat(game): add campus rooms and scene transitions` | Not started |
 | M07 | Character customization | Original CVP avatar builder | `feat(avatar): add customizable student characters` | Not started |

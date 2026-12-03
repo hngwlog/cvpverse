@@ -1,8 +1,10 @@
 import Phaser from 'phaser';
 import { moveWithCollision, normalize, type Vector } from './movement';
-import { BENCHES, BUILDINGS, GRID, TREES, WORLD } from "./world";
+import { createCollisionGrid } from './movement';
+import { imageSources, loadMap } from './maps';
+import type { GameMap, MapLayer } from './mapValidator.mjs';
 
-type Callbacks = { onReady: () => void; onError: (error: Error) => void; reducedMotion?: boolean };
+type Callbacks = { onReady: () => void; onError: (error: Error) => void; reducedMotion?: boolean; mapId?: string };
 type GameHandle = { setInput: (vector: Vector) => void; setActive: (active: boolean) => void; destroy: () => void };
 
 /** Keep the player legible while retaining a useful view of the world on small screens. */
@@ -45,6 +47,26 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
   document.addEventListener('visibilitychange', visibilityChange);
 
   let camera: Phaser.Cameras.Scene2D.Camera | undefined;
+  let map: GameMap;
+  try { map = loadMap(callbacks.mapId ?? 'demo'); } catch (error) {
+    fail(error);
+    window.removeEventListener('keydown', keyDown);
+    window.removeEventListener('keyup', keyUp);
+    window.removeEventListener('blur', clearInput);
+    document.removeEventListener('focusin', focusIn);
+    document.removeEventListener('visibilitychange', visibilityChange);
+    return { setInput() {}, setActive() {}, destroy() { destroyed = true; } };
+  }
+  const layer = (name: string): MapLayer => {
+    const result = map.layers.find(item => item.name === name);
+    if (!result) throw new Error(`Missing validated layer ${name}`);
+    return result;
+  };
+  const world = { x: 0, y: 0, width: map.width * 32, height: map.height * 32 };
+  const grid = createCollisionGrid(world, layer('Collision').objects ?? []);
+  const spawn = layer('Spawns').objects?.find(item => item.name === 'default');
+  if (!spawn) throw new Error('Missing validated default spawn');
+  const initialPosition = { x: spawn.x, y: spawn.y };
 
   class Boot extends Phaser.Scene {
     constructor() { super('Boot'); }
@@ -52,7 +74,16 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
   }
   class Preload extends Phaser.Scene {
     constructor() { super('Preload'); }
+    preload() {
+      this.load.on('loaderror', (file: { key: string }) => fail(new Error(`Failed to load map asset: ${file.key}`)));
+      for (const tileset of map.tilesets) {
+        const url = imageSources[tileset.image];
+        if (!url) { fail(new Error(`Missing map asset: ${tileset.image}`)); return; }
+        this.load.spritesheet(tileset.image, url, { frameWidth: tileset.tilewidth, frameHeight: tileset.tileheight });
+      }
+    }
     create() {
+      if (failed) return;
       try { this.createTextures(); } catch (error) { fail(error); }
     }
     private createTextures() {
@@ -79,51 +110,31 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
   }
   class Campus extends Phaser.Scene {
     private player: Phaser.GameObjects.Image | undefined;
-    private position: Vector = { x: 620, y: 590 };
+    private position: Vector = { ...initialPosition };
     private direction: 'down' | 'up' | 'left' | 'right' = 'down';
     constructor() { super('Campus'); }
     create() {
       try { this.createWorld(); } catch (error) { fail(error); }
     }
     private createWorld() {
-      const ground = this.add.graphics();
-      ground.fillStyle(0x789b71).fillRect(0, 0, WORLD.width, WORLD.height);
-      ground.fillStyle(0xcbbd91).fillRect(0, 520, WORLD.width, 145).fillRect(550, 200, 150, 760);
-      ground.fillStyle(0xded0a2).fillRect(0, 535, WORLD.width, 6).fillRect(562, 200, 6, 760);
-      // Deliberately generic pixel details; no real school imagery or uniform.
-      for (let y = 20; y < WORLD.height; y += 80) for (let x = 20; x < WORLD.width; x += 96) {
-        if (y < 510 || y > 670) ground.fillStyle(0x648a65).fillRect(x, y, 5, 3).fillRect(x + 12, y + 8, 4, 3);
+      const renderTile = (gid: number, x: number, y: number, width: number, height: number, depth: number, originY: number) => {
+        const tileset = map.tilesets.find(item => gid >= item.firstgid && gid < item.firstgid + item.tilecount);
+        if (!tileset) throw new Error(`Unknown tile ${gid}`);
+        this.add.image(x, y, tileset.image, gid - tileset.firstgid).setOrigin(0, originY).setDisplaySize(width, height).setDepth(depth);
+      };
+      for (const [name, depth] of [['Ground', -2], ['Paths', -1], ['Foreground', world.height + 1]] as const) {
+        layer(name).data?.forEach((gid, index) => {
+          if (gid) renderTile(gid, (index % map.width) * 32, Math.floor(index / map.width) * 32, 32, 32, depth, 0);
+        });
       }
-      for (const b of BUILDINGS) {
-        const g = this.add.graphics().setDepth(b.y + b.height);
-        g.fillStyle(0x394c50).fillRect(b.x + 8, b.y + b.height - 4, b.width, 13);
-        g.fillStyle(0xc8b99a).fillRect(b.x, b.y + 38, b.width, b.height - 38);
-        g.fillStyle(0xe8dfc8).fillRect(b.x + 8, b.y + 45, b.width - 16, b.height - 55);
-        g.fillStyle(0x754e49).fillRect(b.x - 12, b.y + 17, b.width + 24, 29);
-        g.fillStyle(0x99695b).fillRect(b.x, b.y + 5, b.width, 16);
-        for (let x = b.x + 25; x < b.x + b.width - 30; x += 58) {
-          g.fillStyle(0x556e70).fillRect(x, b.y + 65, 31, 34);
-          g.fillStyle(0x91b7bc).fillRect(x + 4, b.y + 69, 10, 26).fillRect(x + 17, b.y + 69, 10, 26);
-        }
-        g.fillStyle(0x735b4d).fillRect(b.x + b.width / 2 - 15, b.y + b.height - 46, 30, 46);
-      }
-      for (const tree of TREES) {
-        const g = this.add.graphics().setDepth(tree.y);
-        g.fillStyle(0x526c4d).fillRect(tree.x - 29, tree.y - 7, 58, 12);
-        g.fillStyle(0x72543e).fillRect(tree.x - 8, tree.y - 47, 16, 47);
-        g.fillStyle(0x426d51).fillRect(tree.x - 37, tree.y - 75, 74, 35).fillRect(tree.x - 27, tree.y - 91, 54, 56);
-        g.fillStyle(0x719667).fillRect(tree.x - 26, tree.y - 83, 43, 17).fillRect(tree.x - 34, tree.y - 65, 30, 13);
-      }
-      for (const bench of BENCHES) {
-        const g = this.add.graphics().setDepth(bench.y);
-        g.fillStyle(0x604c40).fillRect(bench.x - 26, bench.y - 14, 52, 8).fillRect(bench.x - 22, bench.y - 3, 5, 10).fillRect(bench.x + 17, bench.y - 3, 5, 10);
-        g.fillStyle(0xb18a63).fillRect(bench.x - 29, bench.y - 8, 58, 7);
+      for (const object of layer('Objects').objects ?? []) {
+        if (object.gid) renderTile(object.gid, object.x, object.y, object.width, object.height, object.y, 1);
       }
       this.player = this.add.image(this.position.x, this.position.y, 'player-down-0').setOrigin(0.5, 1);
       const cameraLerp = callbacks.reducedMotion ? 1 : 0.12;
       camera = this.cameras.main;
       camera.setZoom(cameraZoom(container.clientWidth, container.clientHeight));
-      camera.setBounds(0, 0, WORLD.width, WORLD.height).startFollow(this.player, true, cameraLerp, cameraLerp);
+      camera.setBounds(0, 0, world.width, world.height).startFollow(this.player, true, cameraLerp, cameraLerp);
       if (!destroyed) callbacks.onReady();
     }
     update(time: number, delta: number) {
@@ -133,7 +144,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
       if (input.x || input.y) {
         if (Math.abs(input.x) > Math.abs(input.y)) this.direction = input.x < 0 ? 'left' : 'right';
         else this.direction = input.y < 0 ? 'up' : 'down';
-        this.position = moveWithCollision(this.position, { x: input.x * 125, y: input.y * 125 }, Math.min(delta, 250) / 1000, GRID);
+        this.position = moveWithCollision(this.position, { x: input.x * 125, y: input.y * 125 }, Math.min(delta, 250) / 1000, grid);
       }
       const frame = input.x || input.y ? Math.floor(time / 180) % 2 : 0;
       this.player.setPosition(this.position.x, this.position.y).setDepth(this.position.y).setTexture(`player-${this.direction}-${frame}`);

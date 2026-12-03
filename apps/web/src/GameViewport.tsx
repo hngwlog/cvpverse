@@ -25,6 +25,11 @@ export function GameViewport({ active, reducedMotion }: { active: boolean; reduc
 
   useEffect(() => {
     let cancelled = false;
+    function fail(error: unknown) {
+      if (cancelled) return;
+      if (import.meta.env.DEV) console.error('Không thể khởi tạo bản đồ:', error);
+      setStatus('error');
+    }
     setStatus('loading');
     void import('./game/mountGame').then(({ mountGame }) => {
       if (cancelled || !containerRef.current) return;
@@ -36,14 +41,14 @@ export function GameViewport({ active, reducedMotion }: { active: boolean; reduc
             setStatus('ready');
             if (activeRef.current && document.activeElement === document.body) containerRef.current?.focus({ preventScroll: true });
           },
-          onError: () => { if (!cancelled) setStatus('error'); },
+          onError: fail,
         });
         gameRef.current = game;
         game.setActive(activeRef.current);
-      } catch {
-        if (!cancelled) setStatus('error');
+      } catch (error) {
+        fail(error);
       }
-    }).catch(() => { if (!cancelled) setStatus('error'); });
+    }).catch(fail);
     return () => { cancelled = true; gameRef.current?.destroy(); gameRef.current = null; };
   }, [attempt, reducedMotion, systemReducedMotion]);
 
@@ -88,7 +93,7 @@ export function GameViewport({ active, reducedMotion }: { active: boolean; reduc
   return <div className="game-frame">
     <div className="game-viewport" role="region" tabIndex={0} aria-label="Khu vực trò chơi thử nghiệm" aria-describedby="game-instructions" ref={containerRef} />
     {status !== 'ready' && <div className="game-overlay" role={status === 'error' ? 'alert' : 'status'}>
-      {status === 'loading' ? <p>Đang mở thế giới thử nghiệm…</p> : <><p>Không thể mở thế giới thử nghiệm.</p><button className="button button-small" onClick={() => setAttempt(value => value + 1)}>Thử lại</button></>}
+      {status === 'loading' ? <p>Đang tải bản đồ thử nghiệm…</p> : <><p>Không thể tải bản đồ thử nghiệm. Vui lòng thử lại.</p><button className="button button-small" onClick={() => setAttempt(value => value + 1)}>Thử lại</button></>}
     </div>}
     {status === 'ready' && <div className="joystick" aria-label="Cần điều khiển cảm ứng" onPointerDown={event => {
       if (!active || pointerRef.current !== null) return;

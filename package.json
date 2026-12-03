@@ -13,7 +13,8 @@
     "typecheck": "pnpm --filter @cvpverse/shared build && pnpm -r --if-present typecheck",
     "test": "pnpm --filter @cvpverse/shared build && pnpm -r --if-present test",
     "build": "pnpm -r --if-present build",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "validate:maps": "node scripts/validate-maps.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

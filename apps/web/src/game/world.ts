@@ -1,13 +1,12 @@
-import { createCollisionGrid, type Rect } from './movement';
+// Compatibility helpers for movement regression tests; all geometry comes from the Tiled map.
+import { createCollisionGrid } from './movement';
+import { loadMap } from './maps';
 
-// Fictional demonstration scenery; these positions do not depict the real CVP campus.
-export const WORLD = { x: 0, y: 0, width: 1280, height: 960 };
-export const BUILDINGS = [{ x: 170, y: 125, width: 300, height: 170 }, { x: 790, y: 140, width: 245, height: 155 }];
-export const TREES = [{ x: 95, y: 410 }, { x: 375, y: 470 }, { x: 755, y: 370 }, { x: 1100, y: 430 }, { x: 160, y: 765 }, { x: 1040, y: 740 }];
-export const BENCHES = [{ x: 510, y: 395 }, { x: 880, y: 690 }];
-export const OBSTACLES: Rect[] = [
-  ...BUILDINGS.map(({ x, y, width, height }) => ({ x, y: y + 28, width, height: height - 28 })),
-  ...TREES.map(({ x, y }) => ({ x: x - 12, y: y - 10, width: 24, height: 20 })),
-  ...BENCHES.map(({ x, y }) => ({ x: x - 29, y: y - 10, width: 58, height: 20 })),
-];
+const map = loadMap('demo');
+const objects = map.layers.find(layer => layer.name === 'Objects')?.objects ?? [];
+export const WORLD = { x: 0, y: 0, width: map.width * 32, height: map.height * 32 };
+export const BUILDINGS = objects.filter(object => object.name.startsWith('building-')).map(object => ({ x: object.x, y: object.y - object.height, width: object.width, height: object.height }));
+export const TREES = objects.filter(object => object.name.startsWith('tree-')).map(object => ({ x: object.x + object.width / 2, y: object.y }));
+export const BENCHES = objects.filter(object => object.name.startsWith('bench-')).map(object => ({ x: object.x + object.width / 2, y: object.y }));
+export const OBSTACLES = map.layers.find(layer => layer.name === 'Collision')?.objects ?? [];
 export const GRID = createCollisionGrid(WORLD, OBSTACLES);

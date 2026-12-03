@@ -133,16 +133,45 @@ describe('giao diện khách', () => {
   });
 
   it('hiển thị lỗi khởi tạo và cho phép thử lại', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     game.mount.mockImplementationOnce(() => { throw new Error('Không thể khởi tạo'); });
     await render();
     const start = Array.from(container.querySelectorAll('button')).find(item => item.textContent?.includes('Bắt đầu hành trình'));
     await act(async () => start?.click());
     await act(async () => container.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain('Không thể mở thế giới');
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('Không thể tải bản đồ');
     const retry = Array.from(container.querySelectorAll('button')).find(item => item.textContent === 'Thử lại');
     await act(async () => retry?.click());
     expect(game.mount).toHaveBeenCalledTimes(2);
     expect(container.querySelector('[role="alert"]')).toBeNull();
+    log.mockRestore();
+  });
+
+  it('thông báo lỗi tải bản đồ bất đồng bộ và hủy phiên cũ khi thử lại', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let fail: ((error: Error) => void) | undefined;
+    game.mount.mockImplementationOnce((_container, callbacks: { onError: (error: Error) => void }) => {
+      fail = callbacks.onError;
+      return { destroy: game.destroy, setInput: game.setInput, setActive: game.setActive };
+    });
+    await render();
+    const start = Array.from(container.querySelectorAll('button')).find(item => item.textContent?.includes('Bắt đầu hành trình'));
+    await act(async () => start?.click());
+    await act(async () => container.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    expect(container.querySelector('.game-overlay[role="status"]')?.textContent).toContain('Đang tải bản đồ');
+    const error = new Error('Missing tileset: demo.png');
+    await act(async () => fail?.(error));
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('Không thể tải bản đồ');
+    expect(container.querySelector('[role="alert"]')?.textContent).not.toContain(error.message);
+    expect(log).toHaveBeenCalledWith('Không thể khởi tạo bản đồ:', error);
+    expect(container.querySelector('.joystick')).toBeNull();
+    const retry = Array.from(container.querySelectorAll('button')).find(item => item.textContent === 'Thử lại');
+    await act(async () => retry?.click());
+    expect(game.destroy).toHaveBeenCalledOnce();
+    expect(game.mount).toHaveBeenCalledTimes(2);
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(container.querySelector('.joystick')).not.toBeNull();
+    log.mockRestore();
   });
 
   it('truyền lựa chọn giảm chuyển động của khách vào trò chơi', async () => {
