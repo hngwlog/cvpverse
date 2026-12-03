@@ -75,7 +75,9 @@ function tilesetNameForGid(map: GameMap, gid: number): string | null {
 }
 
 function findPondBounds(map: GameMap, pathsLayer: MapLayer | undefined): PondBounds | null {
-  const pondSet = map.tilesets.find(item => tilesetStem(item.image) === 'pond-round');
+  const pondSet = map.tilesets.find(
+    item => tilesetStem(item.image) === 'cvp-pond-round' || tilesetStem(item.image) === 'pond-round',
+  );
   if (!pondSet || !pathsLayer?.data) return null;
   let minX = Infinity;
   let minY = Infinity;
@@ -101,7 +103,9 @@ function findPondBounds(map: GameMap, pathsLayer: MapLayer | undefined): PondBou
 }
 
 function findWaterBasinBounds(map: GameMap, pathsLayer: MapLayer | undefined): RectBounds | null {
-  const waterSet = map.tilesets.find(item => tilesetStem(item.image) === 'water-fill');
+  const waterSet = map.tilesets.find(
+    item => tilesetStem(item.image) === 'cvp-retention-pond' || tilesetStem(item.image) === 'water-fill',
+  );
   if (!waterSet || !pathsLayer?.data) return null;
   let minX = Infinity;
   let minY = Infinity;
@@ -119,7 +123,7 @@ function findWaterBasinBounds(map: GameMap, pathsLayer: MapLayer | undefined): R
     }
   }
   if (!Number.isFinite(minX)) return null;
-  return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+  return { x: minX + 10, y: minY + 10, w: Math.max(16, maxX - minX - 20), h: Math.max(16, maxY - minY - 20) };
 }
 
 function findBoulevardCenterY(map: GameMap, pathsLayer: MapLayer | undefined): number | null {
@@ -239,6 +243,21 @@ function drawStaticCastShadows(scene: Phaser.Scene, map: GameMap, objects: MapOb
   const shadows = scene.add.graphics() as GraphicsWithCurves;
   shadows.setDepth(-0.5);
 
+  // Soft elevated cast shadow projected beneath the Foreground curved glass Bridge-Library onto the valley floor!
+  const fgLayer = map.layers.find(item => item.name === 'Foreground');
+  const bridgeSet = map.tilesets.find(item => tilesetStem(item.image) === 'cvp-library-bridge');
+  if (fgLayer?.data && bridgeSet) {
+    shadows.fillStyle(0x163329, 0.1);
+    for (let i = 0; i < fgLayer.data.length; i += 1) {
+      const gid = fgLayer.data[i];
+      if (gid !== undefined && gid >= bridgeSet.firstgid && gid < bridgeSet.firstgid + bridgeSet.tilecount) {
+        const bx = (i % map.width) * 32;
+        const by = Math.floor(i / map.width) * 32;
+        shadows.fillRect(bx + 6, by + 12, 20, 22);
+      }
+    }
+  }
+
   for (const obj of objects) {
     if (!obj.gid) continue;
     const name = tilesetNameForGid(map, obj.gid);
@@ -246,6 +265,9 @@ function drawStaticCastShadows(scene: Phaser.Scene, map: GameMap, objects: MapOb
     if (name === 'tree') {
       shadows.fillStyle(0x1b3b2a, 0.19);
       drawOval(shadows, obj.x + obj.width * 0.58, obj.y - 3, obj.width * 0.82, 24);
+    } else if (name === 'cvp-palm') {
+      shadows.fillStyle(0x1b3b2a, 0.19);
+      drawOval(shadows, obj.x + obj.width * 0.56, obj.y - 3, obj.width * 0.78, 16);
     } else if (name === 'shrub') {
       shadows.fillStyle(0x1b3b2a, 0.16);
       drawOval(shadows, obj.x + obj.width * 0.56, obj.y - 2, obj.width * 0.82, 11);
@@ -253,18 +275,34 @@ function drawStaticCastShadows(scene: Phaser.Scene, map: GameMap, objects: MapOb
       shadows.fillStyle(0x1c342e, 0.17);
       drawOval(shadows, obj.x + obj.width * 0.54, obj.y - 1, obj.width * 0.84, 9);
     } else if (name === 'wayfinding') {
-      shadows.fillStyle(0x1c342e, 0.18);
-      drawOval(shadows, obj.x + obj.width * 0.62, obj.y - 1, 16, 7);
+      shadows.fillStyle(0x1c342e, 0.2);
+      drawOval(shadows, obj.x + obj.width * 0.58, obj.y - 2, 18, 8);
+    } else if (name === 'cvp-library-stilt') {
+      shadows.fillStyle(0x1c342e, 0.2);
+      drawOval(shadows, obj.x + 19, obj.y - 2, 16, 7);
+      drawOval(shadows, obj.x + 45, obj.y - 2, 16, 7);
+    } else if (name === 'cvp-west-pond-wing') {
+      shadows.fillStyle(0x193530, 0.16);
+      shadows.fillRect(obj.x + 6, obj.y - 4, 86, 12);
+      shadows.fillRect(obj.x + 86, obj.y - 140, 162, 12);
     } else if (name === 'library-diagonal-depth') {
-      // Soft elevated cast shadow beneath the curved library bridge
       shadows.fillStyle(0x18382c, 0.15);
       shadows.fillRect(obj.x + 8, obj.y - 14, obj.width + 2, 20);
+    } else if (name === 'cvp-dorm-bridge') {
+      shadows.fillStyle(0x193530, 0.14);
+      shadows.fillRect(obj.x + 2, obj.y - 12, obj.width - 4, 14);
     } else if (name === 'main-gate') {
-      shadows.fillStyle(0x18322c, 0.2);
-      shadows.fillRect(obj.x + 8, obj.y - 6, 38, 12);
-      shadows.fillRect(obj.x + 154, obj.y - 6, 38, 12);
-      shadows.fillStyle(0x18322c, 0.11);
-      shadows.fillRect(obj.x + 12, obj.y - 4, obj.width - 16, 10);
+      shadows.fillStyle(0x18322c, 0.22);
+      shadows.fillRect(obj.x + 12, obj.y - 6, 80, 12);
+      shadows.fillRect(obj.x + 146, obj.y - 4, 24, 9);
+      shadows.fillRect(obj.x + 224, obj.y - 6, 62, 12);
+      shadows.fillStyle(0x18322c, 0.12);
+      shadows.fillRect(obj.x + 16, obj.y - 3, obj.width - 24, 10);
+    } else if (name === 'cvp-academic-link') {
+      shadows.fillStyle(0x193530, 0.13);
+      shadows.fillRect(obj.x + 4, obj.y - 12, obj.width - 8, 14);
+      shadows.fillStyle(0x193530, 0.2);
+      drawOval(shadows, obj.x + obj.width * 0.52, obj.y - 10, 48, 14);
     } else if (
       name === 'academic-bay'
       || name === 'academic-end'
@@ -274,9 +312,21 @@ function drawStaticCastShadows(scene: Phaser.Scene, map: GameMap, objects: MapOb
       || name === 'hall-bay'
       || name === 'residential-dining'
       || name === 'sports-roof'
+      || name === 'cvp-auditorium'
+      || name === 'cvp-main-lobby'
+      || name === 'cvp-academic-front'
+      || name === 'cvp-academic-wing'
+      || name === 'cvp-academic-complex'
+      || name === 'cvp-sports-hall'
+      || name === 'cvp-sports-complex'
+      || name === 'cvp-secondary-gate'
+      || name === 'cvp-secondary-gate-v'
+      || name === 'cvp-dormitory'
+      || name === 'cvp-dorm-female'
+      || name === 'cvp-dorm-male'
     ) {
-      shadows.fillStyle(0x193530, 0.15);
-      shadows.fillRect(obj.x + 6, obj.y - 4, obj.width + 2, 11);
+      shadows.fillStyle(0x193530, 0.16);
+      shadows.fillRect(obj.x + 6, obj.y - 4, obj.width + 2, 12);
     }
   }
 }

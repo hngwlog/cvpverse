@@ -7,7 +7,7 @@ const labels: Readonly<Record<string, string>> = {
   terrace: 'Vườn bậc thang',
   library: 'Cầu thư viện',
   sports: 'Khu thể thao',
-  'rear-overlook': 'Vườn phía sau',
+  'rear-overlook': 'Sân Ký túc xá',
 };
 
 export function campusLandmarkName(id: string): string {

@@ -190,11 +190,11 @@ describe('game scene lifecycle', () => {
     expect(activeDepths).toContain(-0.5);
     expect(activeDepths).toContain(-0.4);
     expect(activeDepths).toContain(-0.38);
-    expect(activeDepths).toContain(1346);
-    expect(activeDepths).toContain(1347);
-    expect(mock.text).toHaveBeenCalledWith(704, 1176, 'Mây', expect.anything());
+    expect(activeDepths).toContain(2178);
+    expect(activeDepths).toContain(2179);
+    expect(mock.text).toHaveBeenCalledWith(1092, 2008, 'Mây', expect.anything());
     activeScene.update(16, 16);
-    expect(mock.textPos).toHaveBeenLastCalledWith(704, 1176);
+    expect(mock.textPos).toHaveBeenLastCalledWith(1092, 2008);
     activeHandle.destroy();
 
     mock.objectDepth.mockClear();
@@ -208,8 +208,8 @@ describe('game scene lifecycle', () => {
     const calmDepths = mock.objectDepth.mock.calls.map(([depth]) => depth as number);
     expect(calmDepths).toContain(-0.5);
     expect(calmDepths).not.toContain(-0.38);
-    expect(calmDepths).not.toContain(1346);
-    expect(calmDepths).not.toContain(1347);
+    expect(calmDepths).not.toContain(2178);
+    expect(calmDepths).not.toContain(2179);
     calmHandle.destroy();
   });
 });
