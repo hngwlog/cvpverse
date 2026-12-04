@@ -96,6 +96,19 @@ Kiểm tra lại:
 curl -i https://api.chuyenvinhphuc.homes/health
 ```
 
+### 3.5. Tự động deploy Backend khi push lên `main` (GitHub Actions)
+
+Repo đã có sẵn workflow `.github/workflows/deploy-api.yml`: mỗi khi bạn push vào `main` có thay đổi trong `apps/server/`, `packages/shared/`, `Dockerfile` hoặc `fly.toml`, GitHub Actions sẽ tự chạy `lint` + `typecheck` + `test` rồi tự gọi `flyctl deploy --remote-only`.
+
+Để kích hoạt (chỉ cần làm 1 lần):
+1. Tạo deploy token giới hạn riêng cho app `cvpverse-api`:
+   ```sh
+   fly tokens create deploy -x 999999h
+   ```
+2. Vào **GitHub Repo → Settings → Secrets and variables → Actions → New repository secret**:
+   - **Name:** `FLY_API_TOKEN`
+   - **Secret:** dán token vừa tạo ở bước 1.
+
 ---
 
 ## 4. Bước 3 — Deploy Frontend lên Cloudflare Pages
