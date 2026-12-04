@@ -1,0 +1,72 @@
+import { expect, test } from '@playwright/test';
+
+test('M06 rooms and transitions: stairs-only lobby, West labs, 4 East wings (A1-A15 + IT bridge), classroom, library, and dining hall', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+
+  await page.goto('/');
+  await page.getByRole('button', { name: /Vào nhanh bằng Chế độ Khách/ }).click();
+  await page.getByLabel('Tên của bạn').fill('Minh');
+  await page.getByRole('button', { name: /Tiếp tục với tư cách khách/ }).click();
+
+  const canvas = page.locator('.game-viewport canvas');
+  await expect(canvas).toHaveCount(1);
+  await expect(page.getByText('Cổng chính · vị trí mô phỏng')).toBeVisible();
+
+  // 1. Enter Main Lobby (verify stairs-only disclosure, no elevator) and exit via interact pill
+  await page.getByRole('button', { name: 'Hướng dẫn' }).click();
+  await page.getByRole('button', { name: 'Đại sảnh chính' }).click();
+  await expect(page.locator('.room-banner')).toContainText('Đại sảnh chính');
+  await expect(page.getByText(/Không có thang máy/)).toBeVisible();
+  await expect(page.locator('.interact-pill')).toContainText('Ra sân trường');
+  await page.locator('.interact-pill').click();
+  await expect(page.locator('.room-banner')).toHaveCount(0);
+  await expect(canvas).toHaveCount(1);
+
+  // 2. Enter unified 6-wing corridor (West Labs + 4 East wings), test floors T1->T2->T3 & zone jumps
+  await page.getByRole('button', { name: 'Hướng dẫn' }).click();
+  await page.getByRole('button', { name: '4 Dãy Phòng học (A1–A15)' }).click();
+  await expect(page.locator('.room-banner')).toContainText('Tầng 1 · Khối 12 (12A1–12A15)');
+  await page.getByRole('button', { name: 'T2 · K11', exact: true }).click();
+  await expect(page.locator('.room-banner')).toContainText('Tầng 2 · Khối 11 (11A1–11A15)');
+  await page.getByRole('button', { name: 'T3 · K10', exact: true }).click();
+  await expect(page.locator('.room-banner')).toContainText('Tầng 3 · Khối 10 (10A1–10A15)');
+  await page.getByRole('button', { name: 'Khu Lab', exact: true }).click();
+  await expect(canvas).toHaveCount(1);
+
+  // 3. Enter Bridge IT Lab (connecting Dãy 3 & Dãy 4) & return to Corridor via E
+  await page.getByRole('button', { name: 'Hướng dẫn' }).click();
+  await page.getByRole('button', { name: 'Phòng Tin học (Nối 3–4)' }).click();
+  await expect(page.locator('.room-banner')).toContainText('Phòng Tin học · Nối Dãy 3–4 (Tầng 2)');
+  await page.keyboard.press('e');
+  await expect(page.locator('.room-banner')).toContainText('Tầng 2 · Khối 11 (11A1–11A15)');
+
+  // 4. Enter Bridge-Library directly from Corridor switcher
+  await page.getByRole('button', { name: 'Thư viện', exact: true }).click();
+  await expect(page.locator('.room-banner')).toContainText('Thư viện Cầu nối · Tầng 2');
+  await expect(page.locator('.interact-pill')).toContainText('Sang Hành lang Tầng 2');
+
+  // 5. Enter Classroom 12A1, switch to 10A15 (Chuyên Nhật), exit to Corridor via E
+  await page.getByRole('button', { name: 'Hướng dẫn' }).click();
+  await page.getByRole('button', { name: 'Phòng học 12A1' }).click();
+  await expect(page.locator('.room-banner')).toContainText('12A1 · Chuyên Toán 1');
+
+  await page.getByRole('button', { name: 'Khối 10', exact: true }).click();
+  await page.getByLabel('Chọn lớp từ A1 đến A15').selectOption('15');
+  await expect(page.locator('.room-banner')).toContainText('10A15 · Chuyên Nhật');
+
+  await expect(page.locator('.interact-pill')).toContainText('Ra Hành lang (Tầng 3 · Khối 10)');
+  await page.keyboard.press('e');
+  await expect(page.locator('.room-banner')).toContainText('Tầng 3 · Khối 10 (10A1–10A15)');
+
+  // 6. Enter Community Glass Dining Hall and return to campus
+  await page.getByRole('button', { name: 'Hướng dẫn' }).click();
+  await page.getByRole('button', { name: 'Nhà ăn kính & Cộng đồng' }).click();
+  await expect(page.locator('.room-banner')).toContainText('Nhà ăn kính & Không gian Cộng đồng');
+  await page.locator('.room-exit-btn').click();
+  await expect(page.locator('.room-banner')).toHaveCount(0);
+  await expect(canvas).toHaveCount(1);
+
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(errors).toEqual([]);
+});

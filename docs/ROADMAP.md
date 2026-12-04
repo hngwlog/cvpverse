@@ -27,7 +27,7 @@
 | M03 | Single-player game core | Controllable avatar in dev map | `feat(game): add Phaser runtime and player movement` | Accepted by maintainer |
 | M04 | Campus map pipeline | Editable Tiled dev map + map validation | `feat(map): establish Tiled campus asset pipeline` | Accepted by maintainer |
 | M05 | CVP exterior fidelity | Real-inspired outdoor campus | `feat(map): recreate verified CVP campus exterior` | M05.1 visual research pending; M05.2 approved exterior artwork integrated into a development test map; M05.3 playable approximation accepted by the maintainer for technical QA on 2026-12-03; the playtest includes the expanded public frontage and seven stylized classroom units. Complete exterior building coverage is pending; current CVP conditions and exact landmark placement remain unverified. Full M05 fidelity acceptance awaits approved references and CVP reviewer confirmation |
-| M06 | Rooms and transitions | Public interior scenes and classroom templates | `feat(game): add campus rooms and scene transitions` | Not started |
+| M06 | Rooms and transitions | Public interior scenes and classroom templates | `feat(game): add campus rooms and scene transitions` | Implemented; pending manual QA |
 | M07 | Character customization | Original CVP avatar builder | `feat(avatar): add customizable student characters` | Not started |
 | M08 | Identity presentation | Downloadable CVPverse virtual card | `feat(profile): add virtual student card and onboarding` | Not started |
 | M09 | Database and authentication | Google/email sign-in + persistent private profile | `feat(auth): add Supabase authentication and persistent profiles` | Not started |

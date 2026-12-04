@@ -1,10 +1,33 @@
 import Phaser from 'phaser';
 import type { PlayerAppearance } from '../playerProfile';
 import { createCampusAtmosphere, createChibiPlayerTextures, type AtmosphereHandle } from './campusAtmosphere';
+import { createInteriorSignage, type InteriorSignageHandle } from './interiorSignage';
 import { moveWithCollision, normalize, type Vector } from './movement';
 import { createCollisionGrid } from './movement';
-import { imageSources, loadMap } from './maps';
-import type { GameMap, MapLayer } from './mapValidator.mjs';
+import { destinations, imageSources, loadMap, mapSources } from './maps';
+import type { GameMap, MapLayer, MapObject } from './mapValidator.mjs';
+import {
+  extractPortals,
+  extractSeats,
+  findNearestInteraction,
+  getRoomDefinition,
+  isStairPortal,
+  resolveCorridorDoor,
+  resolvePortalTransition,
+  type ClassSlotNumber,
+  type FloorNumber,
+  type InteractionPrompt,
+  type PortalMetadata,
+  type RoomContext,
+  type RoomDefinition,
+  type SeatPoint,
+} from './rooms';
+
+export type ActiveInteraction = {
+  kind: 'portal' | 'seat' | 'stand';
+  id: string;
+  actionLabel: string;
+};
 
 type Callbacks = {
   onReady: () => void;
@@ -14,16 +37,31 @@ type Callbacks = {
   guestName?: string;
   playerAppearance?: PlayerAppearance;
   onLandmark?: (name: string | null) => void;
+  onRoomChange?: (room: RoomDefinition, context: RoomContext) => void;
+  onInteractionChange?: (interaction: ActiveInteraction | null) => void;
+  onNotice?: (message: string | null) => void;
+  onStairsOpen?: (room: RoomDefinition, context: RoomContext) => void;
 };
-type GameHandle = { setInput: (vector: Vector) => void; setActive: (active: boolean) => void; destroy: () => void };
+
+export type GameHandle = {
+  setInput: (vector: Vector) => void;
+  setActive: (active: boolean) => void;
+  triggerInteract: () => void;
+  enterRoom: (targetMapId: string, targetSpawnName?: string, nextContext?: Partial<RoomContext>) => boolean;
+  setFloor: (floor: FloorNumber) => void;
+  setClassSlot: (slot: ClassSlotNumber) => void;
+  destroy: () => void;
+};
 
 /** Keep the player legible while retaining a useful view of the world on small screens. */
-export function cameraZoom(width: number, height: number): number {
-  return Math.max(1.5, Math.min(2, width / 400, height / 300));
+export function cameraZoom(width: number, height: number, isInterior = false): number {
+  const base = Math.max(1.5, Math.min(2, width / 400, height / 300));
+  if (!isInterior) return base;
+  return Math.max(1.5, Math.min(2.25, width / 340, height / 260));
 }
 
 function isEditable(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement && (target.isContentEditable || Boolean(target.closest('input, textarea, select, button, [contenteditable="true"], [role="dialog"]')));
+  return target instanceof HTMLElement && (target.isContentEditable || Boolean(target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')));
 }
 
 export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHandle {
@@ -41,9 +79,196 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     clearInput();
     callbacks.onError(error instanceof Error ? error : new Error(String(error)));
   };
+
+  let currentMapId = callbacks.mapId ?? 'demo';
+  let currentSpawnName = 'default';
+  let map: GameMap;
+  try { map = loadMap(currentMapId); } catch (error) {
+    fail(error);
+    return {
+      setInput() {},
+      setActive() {},
+      triggerInteract() {},
+      enterRoom() { return false; },
+      setFloor() {},
+      setClassSlot() {},
+      destroy() { destroyed = true; },
+    };
+  }
+
+  let currentRoom: RoomDefinition = getRoomDefinition(currentMapId);
+  let currentFloor: FloorNumber = 1;
+  let currentSlot: ClassSlotNumber = 1;
+  let currentDoorId: string | undefined;
+  let activeInteraction: ActiveInteraction | null = null;
+  let nearestPrompt: InteractionPrompt | null = null;
+  let sittingSeat: SeatPoint | null = null;
+  let standReturnPos: Vector | null = null;
+  let sceneHandle: {
+    reloadMap: (nextMap: GameMap, spawnName: string) => void;
+    sitOn: (seat: SeatPoint) => void;
+    standUp: () => void;
+    refreshInteraction: () => void;
+    refreshSignage: () => void;
+  } | null = null;
+
+  function emitInteraction(next: ActiveInteraction | null) {
+    const unchanged =
+      activeInteraction?.kind === next?.kind &&
+      activeInteraction?.id === next?.id &&
+      activeInteraction?.actionLabel === next?.actionLabel;
+    if (unchanged) return;
+    activeInteraction = next;
+    callbacks.onInteractionChange?.(next);
+  }
+
+  function enterRoom(
+    targetMapId: string,
+    targetSpawnName = 'default',
+    nextContext?: Partial<RoomContext>,
+  ): boolean {
+    if (destroyed || failed) return false;
+    const resolution = resolvePortalTransition(
+      { destinationMap: targetMapId, destinationSpawn: targetSpawnName },
+      Object.keys(mapSources),
+      destinations,
+    );
+    if (!resolution.ok) {
+      callbacks.onNotice?.(resolution.fallbackMessage);
+      return false;
+    }
+    let nextMap: GameMap;
+    try {
+      nextMap = loadMap(resolution.destinationMap);
+    } catch {
+      callbacks.onNotice?.('Không thể tải phòng này; bạn được giữ an toàn tại vị trí hiện tại.');
+      return false;
+    }
+    if (nextContext?.floor) currentFloor = nextContext.floor;
+    if (nextContext?.slot) currentSlot = nextContext.slot;
+    if (nextContext && 'doorId' in nextContext) currentDoorId = nextContext.doorId;
+    else if (resolution.destinationMap === 'room-corridor' || resolution.destinationMap === 'campus-cvp' || resolution.destinationMap === 'room-lobby') {
+      currentDoorId = undefined;
+    }
+    if (resolution.destinationMap === 'room-library') currentFloor = 2;
+    if (resolution.destinationMap === 'room-lobby') currentFloor = 1;
+    callbacks.onNotice?.(null);
+    currentMapId = resolution.destinationMap;
+    currentSpawnName = resolution.destinationSpawn;
+    currentRoom = resolution.room;
+    map = nextMap;
+    sittingSeat = null;
+    standReturnPos = null;
+    nearestPrompt = null;
+    emitInteraction(null);
+    clearInput();
+    callbacks.onLandmark?.(null);
+    callbacks.onRoomChange?.(currentRoom, { floor: currentFloor, slot: currentSlot, doorId: currentDoorId });
+    sceneHandle?.reloadMap(nextMap, currentSpawnName);
+    return true;
+  }
+
+  function setFloor(floor: FloorNumber) {
+    if (destroyed || failed) return;
+    currentFloor = floor;
+    callbacks.onNotice?.(null);
+    callbacks.onRoomChange?.(currentRoom, { floor: currentFloor, slot: currentSlot, doorId: currentDoorId });
+    sceneHandle?.refreshSignage();
+    sceneHandle?.refreshInteraction();
+  }
+
+  function setClassSlot(slot: ClassSlotNumber) {
+    if (destroyed || failed) return;
+    currentSlot = slot;
+    currentDoorId = `door-a${slot}`;
+    callbacks.onNotice?.(null);
+    callbacks.onRoomChange?.(currentRoom, { floor: currentFloor, slot: currentSlot, doorId: currentDoorId });
+    sceneHandle?.refreshSignage();
+    sceneHandle?.refreshInteraction();
+  }
+
+  function triggerInteract() {
+    if (destroyed || failed || !active) return;
+    if (sittingSeat) {
+      sceneHandle?.standUp();
+      return;
+    }
+    if (!nearestPrompt) return;
+    if (nearestPrompt.kind === 'seat') {
+      sceneHandle?.sitOn({ name: nearestPrompt.id, x: nearestPrompt.x, y: nearestPrompt.y });
+      return;
+    }
+    if (nearestPrompt.kind === 'portal') {
+      const pid = nearestPrompt.id;
+      if (isStairPortal(pid)) {
+        if (callbacks.onStairsOpen) {
+          clearInput();
+          callbacks.onStairsOpen(currentRoom, { floor: currentFloor, slot: currentSlot, doorId: currentDoorId });
+          return;
+        }
+        const nextFloor = currentFloor < 3 ? ((currentFloor + 1) as FloorNumber) : 1;
+        enterRoom('room-corridor', 'from-stairs', { floor: nextFloor });
+        return;
+      }
+      if (pid === 'to-corridor-west') {
+        enterRoom('room-corridor', 'from-lobby-west', { floor: 1 });
+        return;
+      }
+      if (pid === 'to-corridor-east') {
+        enterRoom('room-corridor', 'from-lobby', { floor: 1 });
+        return;
+      }
+      if (pid === 'lobby-to-library') {
+        enterRoom('room-library', 'from-lobby', { floor: 2 });
+        return;
+      }
+      const resolvedDoor = resolveCorridorDoor(pid, currentFloor);
+      if (resolvedDoor) {
+        enterRoom(resolvedDoor.targetMap, 'from-corridor', {
+          floor: currentFloor,
+          slot: resolvedDoor.classSlot ?? currentSlot,
+          doorId: resolvedDoor.doorId,
+        });
+        return;
+      }
+      if (pid === 'exit-corridor-front' || pid === 'exit-corridor-rear') {
+        const returnSpawn = currentDoorId
+          ? `return-${currentDoorId}`
+          : currentRoom.kind === 'computer-lab'
+            ? 'return-door-bridge-it'
+            : currentRoom.kind === 'science-lab'
+              ? 'return-door-lab-ly1'
+              : currentRoom.kind === 'lounge'
+                ? 'return-door-w3-s2'
+                : `return-door-a${currentSlot}`;
+        enterRoom('room-corridor', returnSpawn, { floor: currentFloor, slot: currentSlot, doorId: undefined });
+        return;
+      }
+      if (pid === 'corridor-to-library') {
+        enterRoom('room-library', 'from-corridor', { floor: 2 });
+        return;
+      }
+      if (pid === 'exit-corridor') {
+        enterRoom('room-corridor', 'from-library', { floor: 2 });
+        return;
+      }
+      if (pid === 'exit-lobby') {
+        enterRoom('room-lobby', 'from-library', { floor: 1 });
+        return;
+      }
+      enterRoom(nearestPrompt.destinationMap, nearestPrompt.destinationSpawn);
+    }
+  }
+
   const keyDown = (event: KeyboardEvent) => {
     const key = event.key.toLowerCase();
-    if (!active || isEditable(event.target) || !movementKeys.has(key)) return;
+    if (!active || isEditable(event.target)) return;
+    if (key === 'e' && !event.repeat) {
+      event.preventDefault();
+      triggerInteract();
+      return;
+    }
+    if (!movementKeys.has(key)) return;
     event.preventDefault();
     keys.add(key);
   };
@@ -57,45 +282,15 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
   document.addEventListener('visibilitychange', visibilityChange);
 
   let camera: Phaser.Cameras.Scene2D.Camera | undefined;
-  let map: GameMap;
-  try { map = loadMap(callbacks.mapId ?? 'demo'); } catch (error) {
-    fail(error);
-    window.removeEventListener('keydown', keyDown);
-    window.removeEventListener('keyup', keyUp);
-    window.removeEventListener('blur', clearInput);
-    document.removeEventListener('focusin', focusIn);
-    document.removeEventListener('visibilitychange', visibilityChange);
-    return { setInput() {}, setActive() {}, destroy() { destroyed = true; } };
-  }
-  const layer = (name: string): MapLayer => {
-    const result = map.layers.find(item => item.name === name);
+
+  const getLayer = (targetMap: GameMap, name: string): MapLayer => {
+    const result = targetMap.layers.find(item => item.name === name);
     if (!result) throw new Error(`Missing validated layer ${name}`);
     return result;
   };
-  const world = { x: 0, y: 0, width: map.width * 32, height: map.height * 32 };
-  const grid = createCollisionGrid(world, layer('Collision').objects ?? []);
-  const spawn = layer('Spawns').objects?.find(item => item.name === 'default');
-  if (!spawn) throw new Error('Missing validated default spawn');
-  const initialPosition = { x: spawn.x, y: spawn.y };
-  const notifyLandmark = callbacks.onLandmark;
-  const markers = notifyLandmark ? layer('Interactions').objects ?? [] : [];
+
   let previousLandmark: string | null = null;
-  function updateLandmark(position: Vector) {
-    if (!notifyLandmark) return;
-    let nearest: string | null = null;
-    let distanceSquared = 80 ** 2;
-    for (const marker of markers) {
-      const candidate = (position.x - marker.x) ** 2 + (position.y - marker.y) ** 2;
-      if (candidate < distanceSquared) {
-        distanceSquared = candidate;
-        nearest = marker.name;
-      }
-    }
-    if (nearest !== previousLandmark) {
-      previousLandmark = nearest;
-      notifyLandmark(nearest);
-    }
-  }
+  let notifiedInitialReady = false;
 
   class Boot extends Phaser.Scene {
     constructor() { super('Boot'); }
@@ -105,7 +300,9 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     constructor() { super('Preload'); }
     preload() {
       this.load.on('loaderror', (file: { key: string }) => fail(new Error(`Failed to load map asset: ${file.key}`)));
+      const textures = this.textures as { exists?: (key: string) => boolean } | undefined;
       for (const tileset of map.tilesets) {
+        if (textures?.exists?.(tileset.image)) continue;
         const url = imageSources[tileset.image];
         if (!url) { fail(new Error(`Missing map asset: ${tileset.image}`)); return; }
         this.load.spritesheet(tileset.image, url, { frameWidth: tileset.tilewidth, frameHeight: tileset.tileheight });
@@ -116,8 +313,11 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
       try { this.createTextures(); } catch (error) { fail(error); }
     }
     private createTextures() {
-      // Original procedural chibi placeholder character, intentionally replaceable by M07 sprites.
-      createChibiPlayerTextures(this, callbacks.playerAppearance);
+      const textures = this.textures as { exists?: (key: string) => boolean } | undefined;
+      if (!textures?.exists?.('player-down-0')) {
+        // Original procedural chibi placeholder character, intentionally replaceable by M07 sprites.
+        createChibiPlayerTextures(this, callbacks.playerAppearance);
+      }
       this.scene.start('Campus');
     }
   }
@@ -126,29 +326,102 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     private playerShadow: Phaser.GameObjects.Image | undefined;
     private nameplate: Phaser.GameObjects.Text | undefined;
     private atmosphere: AtmosphereHandle | undefined;
-    private position: Vector = { ...initialPosition };
+    private signage: InteriorSignageHandle | undefined;
+    private world = { x: 0, y: 0, width: map.width * 32, height: map.height * 32 };
+    private grid = createCollisionGrid(this.world, getLayer(map, 'Collision').objects ?? []);
+    private portals: PortalMetadata[] = [];
+    private seats: SeatPoint[] = [];
+    private markers: MapObject[] = [];
+    private position: Vector = { x: 0, y: 0 };
     private direction: 'down' | 'up' | 'left' | 'right' = 'down';
     constructor() { super('Campus'); }
     create() {
       try { this.createWorld(); } catch (error) { fail(error); }
     }
+    private updateLandmark(position: Vector) {
+      const notifyLandmark = callbacks.onLandmark;
+      if (!notifyLandmark) return;
+      if (currentRoom.kind !== 'exterior') {
+        if (previousLandmark !== null) {
+          previousLandmark = null;
+          notifyLandmark(null);
+        }
+        return;
+      }
+      let nearest: string | null = null;
+      let distanceSquared = 80 ** 2;
+      for (const marker of this.markers) {
+        if (marker.name.startsWith('seat-')) continue;
+        const candidate = (position.x - marker.x) ** 2 + (position.y - marker.y) ** 2;
+        if (candidate < distanceSquared) {
+          distanceSquared = candidate;
+          nearest = marker.name;
+        }
+      }
+      if (nearest !== previousLandmark) {
+        previousLandmark = nearest;
+        notifyLandmark(nearest);
+      }
+    }
+    private updateInteraction(position: Vector) {
+      if (sittingSeat) {
+        nearestPrompt = null;
+        emitInteraction({ kind: 'stand', id: sittingSeat.name, actionLabel: 'Đứng dậy' });
+        return;
+      }
+      nearestPrompt = findNearestInteraction(position, this.portals, this.seats, currentFloor);
+      if (!nearestPrompt) {
+        emitInteraction(null);
+      } else {
+        emitInteraction({
+          kind: nearestPrompt.kind,
+          id: nearestPrompt.id,
+          actionLabel: nearestPrompt.actionLabel,
+        });
+      }
+    }
     private createWorld() {
+      const activeMap = map;
+      this.world = { x: 0, y: 0, width: activeMap.width * 32, height: activeMap.height * 32 };
+      this.grid = createCollisionGrid(this.world, getLayer(activeMap, 'Collision').objects ?? []);
+      this.portals = extractPortals(getLayer(activeMap, 'Portals').objects);
+      const interactionObjects = getLayer(activeMap, 'Interactions').objects ?? [];
+      this.seats = extractSeats(interactionObjects);
+      this.markers = interactionObjects;
+      previousLandmark = null;
+
+      const spawns = getLayer(activeMap, 'Spawns').objects ?? [];
+      const spawn = spawns.find(item => item.name === currentSpawnName) ?? spawns.find(item => item.name === 'default');
+      if (!spawn) throw new Error('Missing validated default spawn');
+      this.position = { x: spawn.x, y: spawn.y };
+      this.direction = currentRoom.kind === 'exterior' ? 'down' : 'up';
+
       const renderTile = (gid: number, x: number, y: number, width: number, height: number, depth: number, originY: number) => {
-        const tileset = map.tilesets.find(item => gid >= item.firstgid && gid < item.firstgid + item.tilecount);
+        const tileset = activeMap.tilesets.find(item => gid >= item.firstgid && gid < item.firstgid + item.tilecount);
         if (!tileset) throw new Error(`Unknown tile ${gid}`);
         this.add.image(x, y, tileset.image, gid - tileset.firstgid).setOrigin(0, originY).setDisplaySize(width, height).setDepth(depth);
       };
-      for (const [name, depth] of [['Ground', -2], ['Paths', -1], ['Foreground', world.height + 1]] as const) {
-        layer(name).data?.forEach((gid, index) => {
-          if (gid) renderTile(gid, (index % map.width) * 32, Math.floor(index / map.width) * 32, 32, 32, depth, 0);
+      for (const [name, depth] of [['Ground', -2], ['Paths', -1], ['Foreground', this.world.height + 1]] as const) {
+        getLayer(activeMap, name).data?.forEach((gid, index) => {
+          if (gid) renderTile(gid, (index % activeMap.width) * 32, Math.floor(index / activeMap.width) * 32, 32, 32, depth, 0);
         });
       }
-      this.atmosphere = createCampusAtmosphere(this, map, world, Boolean(callbacks.reducedMotion));
-      for (const object of layer('Objects').objects ?? []) {
+      if (currentRoom.kind === 'exterior') {
+        this.atmosphere = createCampusAtmosphere(this, activeMap, this.world, Boolean(callbacks.reducedMotion));
+        this.signage = undefined;
+      } else {
+        this.atmosphere = undefined;
+        this.signage = createInteriorSignage(this, currentRoom.kind, currentRoom.mapId, this.world.height, {
+          floor: currentFloor,
+          slot: currentSlot,
+          doorId: currentDoorId,
+        });
+      }
+      for (const object of getLayer(activeMap, 'Objects').objects ?? []) {
         if (object.gid) renderTile(object.gid, object.x, object.y, object.width, object.height, object.y, 1);
       }
       this.playerShadow = this.add.image(this.position.x, this.position.y - 1, 'player-shadow').setOrigin(0.5, 0.5).setDepth(-0.35);
-      this.player = this.add.image(this.position.x, this.position.y, 'player-down-0').setOrigin(0.5, 1);
+      this.player = this.add.image(this.position.x, this.position.y, `player-${this.direction}-0`).setOrigin(0.5, 1);
       if (callbacks.guestName && typeof this.add.text === 'function') {
         const alias = callbacks.guestName.trim().slice(0, 18);
         if (alias) {
@@ -160,16 +433,63 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
             backgroundColor: '#12283ab8',
             padding: { left: 4, right: 4, top: 1, bottom: 1 },
             resolution: 3,
-          }).setOrigin(0.5, 1).setDepth(world.height + 4);
+          }).setOrigin(0.5, 1).setDepth(this.world.height + 4);
         }
       }
       const cameraLerp = callbacks.reducedMotion ? 1 : 0.12;
       camera = this.cameras.main;
-      camera.setZoom(cameraZoom(container.clientWidth, container.clientHeight));
-      camera.setBounds(0, 0, world.width, world.height).startFollow(this.player, true, cameraLerp, cameraLerp);
+      const isInterior = currentRoom.kind !== 'exterior';
+      if (typeof camera.setBackgroundColor === 'function') {
+        camera.setBackgroundColor(currentRoom.backgroundColor);
+      }
+      const zoom = cameraZoom(container.clientWidth, container.clientHeight, isInterior);
+      const padX = isInterior ? Math.max(0, (container.clientWidth / zoom - this.world.width) / 2) : 0;
+      const padY = isInterior ? Math.max(0, (container.clientHeight / zoom - this.world.height) / 2) : 0;
+      camera.setZoom(zoom);
+      camera
+        .setBounds(padX ? -padX : 0, padY ? -padY : 0, this.world.width + padX * 2, this.world.height + padY * 2)
+        .startFollow(this.player, true, cameraLerp, cameraLerp);
+
+      sceneHandle = {
+        reloadMap: () => {
+          this.scene.start('Preload');
+        },
+        sitOn: (seat: SeatPoint) => {
+          sittingSeat = seat;
+          standReturnPos = { ...this.position };
+          this.position = { x: seat.x, y: seat.y };
+          this.direction = 'up';
+          this.playerShadow?.setPosition(this.position.x, this.position.y - 1);
+          this.nameplate?.setPosition(this.position.x, this.position.y - 36);
+          this.player?.setPosition(this.position.x, this.position.y - 4).setDepth(this.position.y + 2).setTexture('player-up-0');
+          this.updateInteraction(this.position);
+        },
+        standUp: () => {
+          if (!sittingSeat) return;
+          if (standReturnPos) this.position = { ...standReturnPos };
+          sittingSeat = null;
+          standReturnPos = null;
+          this.playerShadow?.setPosition(this.position.x, this.position.y - 1);
+          this.nameplate?.setPosition(this.position.x, this.position.y - 40);
+          this.player?.setPosition(this.position.x, this.position.y).setDepth(this.position.y).setTexture('player-down-0');
+          this.updateInteraction(this.position);
+        },
+        refreshInteraction: () => {
+          this.updateInteraction(this.position);
+        },
+        refreshSignage: () => {
+          this.signage?.updateContext({ floor: currentFloor, slot: currentSlot, doorId: currentDoorId });
+        },
+      };
+
       if (!destroyed) {
-        updateLandmark(this.position);
-        callbacks.onReady();
+        callbacks.onRoomChange?.(currentRoom, { floor: currentFloor, slot: currentSlot, doorId: currentDoorId });
+        this.updateLandmark(this.position);
+        this.updateInteraction(this.position);
+        if (!notifiedInitialReady) {
+          notifiedInitialReady = true;
+          callbacks.onReady();
+        }
       }
     }
     update(time: number, delta: number) {
@@ -177,11 +497,19 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
       this.atmosphere?.update(time, delta);
       const keyboard = { x: Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft')), y: Number(keys.has('s') || keys.has('arrowdown')) - Number(keys.has('w') || keys.has('arrowup')) };
       const input = normalize({ x: keyboard.x + touch.x, y: keyboard.y + touch.y });
+      if (sittingSeat) {
+        if (input.x || input.y) {
+          sceneHandle?.standUp();
+        } else {
+          return;
+        }
+      }
       if (input.x || input.y) {
         if (Math.abs(input.x) > Math.abs(input.y)) this.direction = input.x < 0 ? 'left' : 'right';
         else this.direction = input.y < 0 ? 'up' : 'down';
-        this.position = moveWithCollision(this.position, { x: input.x * 125, y: input.y * 125 }, Math.min(delta, 250) / 1000, grid);
-        updateLandmark(this.position);
+        this.position = moveWithCollision(this.position, { x: input.x * 125, y: input.y * 125 }, Math.min(delta, 250) / 1000, this.grid);
+        this.updateLandmark(this.position);
+        this.updateInteraction(this.position);
       }
       const frame = input.x || input.y ? Math.floor(time / 130) % 4 : 0;
       this.playerShadow?.setPosition(this.position.x, this.position.y - 1);
@@ -191,7 +519,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
   }
   let game: Phaser.Game;
   try {
-    game = new Phaser.Game({ type: Phaser.AUTO, parent: container, backgroundColor: '#70b05e', pixelArt: true, roundPixels: true, scale: { mode: Phaser.Scale.RESIZE, width: Math.max(1, container.clientWidth), height: Math.max(1, container.clientHeight) }, scene: [Boot, Preload, Campus], audio: { noAudio: true } });
+    game = new Phaser.Game({ type: Phaser.AUTO, parent: container, backgroundColor: currentRoom.backgroundColor, pixelArt: true, roundPixels: true, scale: { mode: Phaser.Scale.RESIZE, width: Math.max(1, container.clientWidth), height: Math.max(1, container.clientHeight) }, scene: [Boot, Preload, Campus], audio: { noAudio: true } });
   } catch (error) {
     window.removeEventListener('keydown', keyDown);
     window.removeEventListener('keyup', keyUp);
@@ -205,7 +533,16 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     resize = new ResizeObserver(() => {
     if (!destroyed && container.clientWidth && container.clientHeight) {
       game.scale.resize(container.clientWidth, container.clientHeight);
-      camera?.setZoom(cameraZoom(container.clientWidth, container.clientHeight));
+      const isInterior = currentRoom.kind !== 'exterior';
+      const zoom = cameraZoom(container.clientWidth, container.clientHeight, isInterior);
+      camera?.setZoom(zoom);
+      if (camera) {
+        const w = map.width * 32;
+        const h = map.height * 32;
+        const padX = isInterior ? Math.max(0, (container.clientWidth / zoom - w) / 2) : 0;
+        const padY = isInterior ? Math.max(0, (container.clientHeight / zoom - h) / 2) : 0;
+        camera.setBounds(padX ? -padX : 0, padY ? -padY : 0, w + padX * 2, h + padY * 2);
+      }
     }
   });
     resize.observe(container);
@@ -222,9 +559,14 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
   return {
     setInput(vector) { touch = active ? normalize(vector) : { x: 0, y: 0 }; },
     setActive(value) { active = value && !failed && !destroyed; if (!active) clearInput(); },
+    triggerInteract,
+    enterRoom,
+    setFloor,
+    setClassSlot,
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      sceneHandle = null;
       clearInput();
       resize?.disconnect();
       window.removeEventListener('keydown', keyDown);

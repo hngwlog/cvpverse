@@ -4,7 +4,7 @@ import {
   type AuthConfigResponse,
   type UserProfileSummary,
 } from '@cvpverse/shared';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   DEFAULT_AUTH_CONFIG,
   fetchAuthConfig,
@@ -13,7 +13,8 @@ import {
   logoutSession,
 } from './api';
 import { CampusOverview } from './CampusOverview';
-import { GameViewport } from './GameViewport';
+import { GameViewport, type GameViewportHandle } from './GameViewport';
+import { getRoomDefinition, type RoomDefinition } from './game/rooms';
 import { ChibiPreview, PlayerSetupModal } from './PlayerSetupModal';
 import {
   formatClassCohort,
@@ -127,15 +128,18 @@ export function App() {
   const [gmailBusy, setGmailBusy] = useState(false);
 
   const [gamePanel, setGamePanel] = useState<'help' | 'settings' | null>(null);
+  const [activeRoom, setActiveRoom] = useState<RoomDefinition>(() => getRoomDefinition(activeMap));
   const [fullscreen, setFullscreen] = useState(false);
   const [fullscreenError, setFullscreenError] = useState(false);
   const gameShellRef = useRef<HTMLElement>(null);
+  const gameViewportRef = useRef<GameViewportHandle>(null);
   const gamePanelRef = useRef<HTMLDivElement>(null);
   const gameOpenerRef = useRef<HTMLElement | null>(null);
   const [sound, setSound] = useState(() => readPreference('cvp-sound'));
   const [reducedMotion, setReducedMotion] = useState(() => readPreference('cvp-reduced-motion'));
   const dialogRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
+  const handleRoomChange = useCallback((room: RoomDefinition) => { setActiveRoom(room); }, []);
 
   const guestClassCohort = formatClassCohort(guestProfile.cohort, guestProfile.className);
   const activeClassCohort = account?.classCohort || guestClassCohort;
@@ -393,6 +397,8 @@ export function App() {
           mapId={activeMap}
           guestName={activeBaseName}
           playerAppearance={guestProfile.appearance}
+          onRoomChange={handleRoomChange}
+          viewportRef={gameViewportRef}
         >
           <div className="immersive-identity">
             <span className="hud-dot" aria-hidden="true" />
@@ -409,12 +415,34 @@ export function App() {
             <button type="button" onClick={() => { if (document.fullscreenElement === gameShellRef.current) void document.exitFullscreen(); navigate('home'); }}>Về trang chủ</button>
           </nav>
         </GameViewport>
-        <p className="game-disclosure">{campusPreview ? 'CVP mô phỏng · Hiện trạng chưa xác minh' : 'Cảnh hư cấu · Không phải khuôn viên CVP'}</p>
-        <p id="game-instructions" className="game-instructions">WASD / phím mũi tên để di chuyển</p>
+        <p className="game-disclosure">{activeRoom.genericLabel}</p>
+        <p id="game-instructions" className="game-instructions">WASD / mũi tên · Phím E để tương tác</p>
         {fullscreenError && <p className="fullscreen-note" role="status">Trình duyệt không hỗ trợ toàn màn hình; bạn vẫn có thể chơi trong cửa sổ.</p>}
         {gamePanel && <div className="game-panel-backdrop"><div className="game-panel" ref={gamePanelRef} role="dialog" aria-modal="true" aria-labelledby="game-panel-title">
           <button className="close" type="button" onClick={() => setGamePanel(null)} aria-label="Đóng">×</button>
-          {gamePanel === 'help' ? <><h2 id="game-panel-title">Cùng dạo bước</h2><p>Chọn khu vực trò chơi rồi dùng WASD hoặc phím mũi tên để di chuyển. Trên màn hình cảm ứng, giữ và kéo cần điều khiển.</p>{campusPreview ? <><p>Vị trí tương đối tham chiếu ảnh bàn giao công khai. Tỷ lệ, số bậc và lối đi được cách điệu cho bản đồ 2D; hiện trạng chưa xác minh.</p><CampusOverview /></> : <p>Đây là không gian hư cấu để thử nghiệm, không mô tả khuôn viên CVP.</p>}</> : <><h2 id="game-panel-title">Cài đặt</h2><label className="setting"><span><strong>Âm thanh</strong><small>Âm thanh sẽ có trong phiên bản sau.</small></span><input type="checkbox" role="switch" checked={sound} onChange={e => setSound(e.target.checked)} /></label><label className="setting"><span><strong>Giảm chuyển động</strong><small>Hạn chế chuyển động trong giao diện.</small></span><input type="checkbox" role="switch" checked={reducedMotion} onChange={e => setReducedMotion(e.target.checked)} /></label><p className="setting-note">Lựa chọn được lưu trên thiết bị này, nếu trình duyệt cho phép.</p></>}
+          {gamePanel === 'help' ? <>
+            <h2 id="game-panel-title">Cùng dạo bước</h2>
+            <p>Dùng <strong>WASD / phím mũi tên</strong> để di chuyển, bấm <strong>E</strong> (hoặc chạm nút tương tác) khi đứng gần cửa phòng hoặc ghế ngồi.</p>
+            {campusPreview ? <>
+              <div className="quick-rooms" aria-label="Đi nhanh tới không gian trong nhà">
+                <span className="quick-rooms-label">Không gian trong nhà (mô phỏng):</span>
+                <div className="quick-rooms-row">
+                  <button type="button" className="setup-pill" onClick={() => { gameViewportRef.current?.enterRoom('room-lobby', 'from-campus', { floor: 1 }); setGamePanel(null); }}>Đại sảnh chính</button>
+                  <button type="button" className="setup-pill" onClick={() => { gameViewportRef.current?.enterRoom('room-corridor', 'zone-lab', { floor: 1 }); setGamePanel(null); }}>Khu Phòng Thí nghiệm (Trái)</button>
+                  <button type="button" className="setup-pill" onClick={() => { gameViewportRef.current?.enterRoom('room-corridor', 'wing-1', { floor: 1 }); setGamePanel(null); }}>4 Dãy Phòng học (A1–A15)</button>
+                  <button type="button" className="setup-pill" onClick={() => { gameViewportRef.current?.enterRoom('room-classroom', 'from-corridor', { floor: 1, slot: 1, doorId: 'door-a1' }); setGamePanel(null); }}>Phòng học 12A1</button>
+                  <button type="button" className="setup-pill" onClick={() => { gameViewportRef.current?.enterRoom('room-computer-lab', 'from-corridor', { floor: 2, doorId: 'door-bridge-it' }); setGamePanel(null); }}>Phòng Tin học (Nối 3–4)</button>
+                  <button type="button" className="setup-pill" onClick={() => { gameViewportRef.current?.enterRoom('room-library', 'from-lobby', { floor: 2 }); setGamePanel(null); }}>Thư viện Cầu nối</button>
+                  <button type="button" className="setup-pill" onClick={() => { gameViewportRef.current?.enterRoom('room-community', 'from-campus'); setGamePanel(null); }}>Nhà ăn kính &amp; Cộng đồng</button>
+                  {activeRoom.kind !== 'exterior' && (
+                    <button type="button" className="setup-pill active" onClick={() => { gameViewportRef.current?.enterRoom('campus-cvp', activeRoom.defaultExitSpawn ?? 'default'); setGamePanel(null); }}>Ra sân trường</button>
+                  )}
+                </div>
+              </div>
+              <p>Vị trí tương đối tham chiếu ảnh bàn giao công khai. Tỷ lệ, số bậc và lối đi được cách điệu cho bản đồ 2D; hiện trạng chưa xác minh.</p>
+              <CampusOverview />
+            </> : <p>Đây là không gian hư cấu để thử nghiệm, không mô tả khuôn viên CVP.</p>}
+          </> : <><h2 id="game-panel-title">Cài đặt</h2><label className="setting"><span><strong>Âm thanh</strong><small>Âm thanh sẽ có trong phiên bản sau.</small></span><input type="checkbox" role="switch" checked={sound} onChange={e => setSound(e.target.checked)} /></label><label className="setting"><span><strong>Giảm chuyển động</strong><small>Hạn chế chuyển động trong giao diện.</small></span><input type="checkbox" role="switch" checked={reducedMotion} onChange={e => setReducedMotion(e.target.checked)} /></label><p className="setting-note">Lựa chọn được lưu trên thiết bị này, nếu trình duyệt cho phép.</p></>}
         </div></div>}
       </section>}
 
