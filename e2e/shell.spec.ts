@@ -23,7 +23,7 @@ test('game releases document visibility listeners on repeated exits', async ({ p
     return Number(await page.locator('html').getAttribute('data-visibility-listeners'));
   };
   const baseline = await count();
-  await page.getByRole('button', { name: /Bắt đầu hành trình/ }).click();
+  await page.getByRole('button', { name: /Vào nhanh bằng Chế độ Khách/ }).click();
   await page.getByRole('button', { name: /Tiếp tục với tư cách khách/ }).click();
   for (let i = 0; i < 3; i += 1) {
     await expect(page.locator('.game-viewport canvas')).toHaveCount(1);
@@ -39,25 +39,24 @@ test('game releases document visibility listeners on repeated exits', async ({ p
   await expect.poll(count).toBe(baseline);
 });
 
-test('hero stays aligned and the desktop slogan fits on two lines', async ({ page }) => {
-  for (const width of [1440, 390]) {
-    await page.setViewportSize({ width, height: 900 });
+test('minimal landing card stays centered and fits in a single screen', async ({ page }) => {
+  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+    await page.setViewportSize({ width, height });
     await page.goto('/');
     const dimensions = await page.evaluate(() => {
-      const heading = document.querySelector<HTMLElement>('.hero h1');
-      const artwork = document.querySelector<HTMLElement>('.hero-art');
-      const section = document.querySelector<HTMLElement>('.pillars');
-      if (!heading || !artwork || !section) throw new Error('Missing hero elements');
+      const card = document.querySelector<HTMLElement>('.landing-card');
+      const emblem = document.querySelector<HTMLElement>('.landing-emblem');
+      if (!card || !emblem) throw new Error('Missing landing elements');
+      const rect = card.getBoundingClientRect();
       return {
-        lines: heading.getBoundingClientRect().height / parseFloat(getComputedStyle(heading).lineHeight),
-        artRight: artwork.getBoundingClientRect().right,
-        sectionRight: section.getBoundingClientRect().right,
-        overflow: document.documentElement.scrollWidth > innerWidth,
+        cardCenterDelta: Math.abs((rect.left + rect.right) / 2 - innerWidth / 2),
+        overflowX: document.documentElement.scrollWidth > innerWidth,
+        fitsHeight: document.documentElement.scrollHeight <= innerHeight,
       };
     });
-    expect(dimensions.overflow).toBe(false);
-    expect(Math.abs(dimensions.artRight - dimensions.sectionRight)).toBeLessThan(1);
-    if (width === 1440) expect(dimensions.lines).toBeCloseTo(2, 0);
+    expect(dimensions.overflowX).toBe(false);
+    expect(dimensions.fitsHeight).toBe(true);
+    expect(dimensions.cardCenterDelta).toBeLessThan(2);
   }
 });
 
@@ -66,7 +65,7 @@ test('guest journey, settings and reload', async ({ page }) => {
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/');
   await expect(page.getByRole('status')).toContainText('Máy chủ đã kết nối');
-  await page.getByRole('button', { name: /Bắt đầu hành trình/ }).click();
+  await page.getByRole('button', { name: /Vào nhanh bằng Chế độ Khách/ }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   await expect(page.getByLabel('Tên của bạn')).toBeFocused();
@@ -86,7 +85,7 @@ test('guest journey, settings and reload', async ({ page }) => {
 
 test('game overlays pause input and fullscreen fallback is clear', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: /Bắt đầu hành trình/ }).click();
+  await page.getByRole('button', { name: /Vào nhanh bằng Chế độ Khách/ }).click();
   await page.getByRole('button', { name: /Tiếp tục với tư cách khách/ }).click();
   await expect(page.locator('.game-viewport canvas')).toHaveCount(1);
   const help = page.getByRole('button', { name: 'Hướng dẫn' });
@@ -106,7 +105,7 @@ test('game moves and remounts without duplicate canvases', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/');
-  await page.getByRole('button', { name: /Bắt đầu hành trình/ }).click();
+  await page.getByRole('button', { name: /Vào nhanh bằng Chế độ Khách/ }).click();
   await page.getByRole('button', { name: /Tiếp tục với tư cách khách/ }).click();
   const viewport = page.locator('.game-viewport');
   const canvas = viewport.locator('canvas');
@@ -135,7 +134,7 @@ test('game moves and remounts without duplicate canvases', async ({ page }) => {
 
 test('dialog traps focus and restores it on Escape', async ({ page }) => {
   await page.goto('/');
-  const opener = page.getByRole('button', { name: /Bắt đầu hành trình/ });
+  const opener = page.getByRole('button', { name: /Vào nhanh bằng Chế độ Khách/ });
   await opener.focus();
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog');
@@ -158,13 +157,8 @@ test('reports an unavailable backend', async ({ page }) => {
 test('respects the system reduced motion preference', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
-  await page.evaluate(() => {
-    const original = Element.prototype.scrollIntoView;
-    Element.prototype.scrollIntoView = function (options) {
-      this.setAttribute('data-scroll-behavior', typeof options === 'object' ? String(options.behavior) : 'default');
-      original.call(this, options);
-    };
-  });
-  await page.getByRole('button', { name: /Tìm hiểu thêm/ }).click();
-  await expect(page.locator('#about')).toHaveAttribute('data-scroll-behavior', 'instant');
+  const transitionDuration = await page.locator('.landing-option-primary').evaluate(
+    el => getComputedStyle(el).transitionDuration,
+  );
+  expect(parseFloat(transitionDuration)).toBeLessThanOrEqual(0.001);
 });

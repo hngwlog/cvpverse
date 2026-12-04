@@ -20,19 +20,6 @@ type ConnectionState = 'checking' | 'connected' | 'unavailable' | 'invalid';
 type View = 'home' | 'play' | 'profile' | 'settings';
 type EntryDialog = 'guest' | 'gmail' | null;
 
-const pillars: ReadonlyArray<readonly [string, string, string]> = [
-  ['01', 'Khám phá', 'Dạo bước qua Cổng chính, Đại sảnh, Hồ tròn, Cầu Thư viện, Sân bóng và Ký túc xá.'],
-  ['02', 'Kết nối', 'Gặp gỡ cộng đồng học sinh và cựu học sinh trong không gian an toàn, văn minh.'],
-  ['03', 'Vui chơi', 'Trải nghiệm trò chơi sân trường và các hoạt động tập thể cùng bạn bè.'],
-  ['04', 'Lưu giữ', 'Lưu lại hồ sơ, huy hiệu xác thực và những câu chuyện đáng nhớ của riêng bạn.'],
-];
-
-const journeySteps: ReadonlyArray<readonly [string, string, string]> = [
-  ['Bước 1', 'Chọn cách vào', 'Dạo bước ngay với tư cách Khách (không cần tài khoản) hoặc đăng nhập bằng Gmail để lưu hồ sơ.'],
-  ['Bước 2', 'Khám phá khuôn viên', 'Di chuyển bằng WASD / phím mũi tên trên máy tính hoặc cần điều khiển cảm ứng trên điện thoại.'],
-  ['Bước 3', 'Xác thực qua Messenger', 'Gửi mã xác thực CVP riêng cho admin qua Messenger để được duyệt và nhận huy hiệu xác thực.'],
-];
-
 const messages: Record<ConnectionState, string> = {
   checking: 'Đang kiểm tra kết nối máy chủ…',
   connected: 'Máy chủ đã kết nối.',
@@ -48,13 +35,63 @@ function Brand() {
   return <span className="brand"><span className="brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M5 19 20 7l15 12v14H5z" fill="none" stroke="currentColor" strokeWidth="3"/><path d="M15 33V22h10v11M10 13V7h6" fill="none" stroke="currentColor" strokeWidth="3"/><path d="M18 15h4v4h-4z" fill="currentColor"/></svg></span><span>CVP<span>verse</span><small>THE WORLD WE BELONG TO</small></span></span>;
 }
 
-function PillarIcon({ chapter }: { chapter: string }) {
-  return <svg viewBox="0 0 32 32" aria-hidden="true" shapeRendering="crispEdges">
-    {chapter === '01' && <><path d="M5 7h9l4 3h9v15h-9l-4-3H5z" fill="none" stroke="currentColor" strokeWidth="2"/><path d="M16 11v12M9 12h3M21 15h3" stroke="currentColor" strokeWidth="2"/></>}
-    {chapter === '02' && <><path d="M8 6h6v6H8zM19 6h6v6h-6zM5 16h12v9H5zM18 16h9v9h-9z" fill="none" stroke="currentColor" strokeWidth="2"/><path d="M14 20h5" stroke="currentColor" strokeWidth="2"/></>}
-    {chapter === '03' && <><path d="M6 10h20v13H6z" fill="none" stroke="currentColor" strokeWidth="2"/><path d="M10 16h7M13 13v7M22 14h2v2h-2zM20 18h2v2h-2z" stroke="currentColor" strokeWidth="2"/></>}
-    {chapter === '04' && <><path d="M6 7h20v19H6zM10 11h12v10H10z" fill="none" stroke="currentColor" strokeWidth="2"/><path d="M11 19l3-3 2 2 3-4 3 5" fill="none" stroke="currentColor" strokeWidth="2"/></>}
-  </svg>;
+const customLogoModules = import.meta.glob<string>(
+  './assets/custom-logo/*.{png,svg,webp,jpg,jpeg}',
+  { eager: true, import: 'default' },
+);
+const CUSTOM_LOGO_URL = Object.values(customLogoModules)[0] ?? null;
+
+function CvpEmblem() {
+  if (CUSTOM_LOGO_URL) {
+    return (
+      <div className="landing-emblem landing-emblem-custom" role="img" aria-label="Biểu trưng cộng đồng CVPverse">
+        <img src={CUSTOM_LOGO_URL} alt="" />
+      </div>
+    );
+  }
+  return (
+    <div className="landing-emblem" role="img" aria-label="Biểu trưng cộng đồng CVPverse">
+      <svg viewBox="0 0 96 96" width="76" height="76" aria-hidden="true">
+        <defs>
+          <linearGradient id="cvpRingGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#1b4370" />
+            <stop offset="100%" stopColor="#2c638c" />
+          </linearGradient>
+        </defs>
+        <circle cx="48" cy="48" r="45" fill="url(#cvpRingGrad)" />
+        <circle cx="48" cy="48" r="39" fill="#fffdf6" stroke="#e3bc72" strokeWidth="2.5" />
+        <circle cx="48" cy="48" r="34.5" fill="none" stroke="#d4e2db" strokeWidth="1" strokeDasharray="3 3" />
+        <path d="M48 18 50.4 23.2 56 23.9 51.9 27.8 53 33.4 48 30.6 43 33.4 44.1 27.8 40 23.9 45.6 23.2Z" fill="#e3bc72" />
+        <text x="48" y="57" textAnchor="middle" fill="#1b3e66" fontFamily="Georgia, 'Times New Roman', serif" fontWeight="800" fontSize="24" letterSpacing="1">CVP</text>
+        <path d="M27 64 Q48 70 69 64" fill="none" stroke="#5f9178" strokeWidth="2.4" strokeLinecap="round" />
+        <text x="48" y="75.5" textAnchor="middle" fill="#4f7c69" fontFamily="system-ui, sans-serif" fontWeight="800" fontSize="7.4" letterSpacing="2.2">VERSE</text>
+      </svg>
+    </div>
+  );
+}
+
+function GmailIcon() {
+  return (
+    <span className="option-icon option-icon-gmail" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="20" height="20">
+        <path fill="#EA4335" d="M12 10.2v3.9h5.5c-.24 1.26-.96 2.33-2.04 3.04l3.3 2.56c1.92-1.77 3.03-4.38 3.03-7.47 0-.72-.07-1.41-.19-2.03H12z" />
+        <path fill="#34A853" d="M6.53 14.32l-.74.57-2.63 2.05C4.83 20.25 8.15 22.5 12 22.5c2.97 0 5.46-.98 7.28-2.66l-3.3-2.56c-.98.66-2.23 1.06-3.98 1.06-3.06 0-5.66-2.06-6.59-4.84l.12.82z" />
+        <path fill="#FBBC05" d="M3.16 7.06C2.42 8.53 2 10.21 2 12s.42 3.47 1.16 4.94l3.37-2.62c-.2-.6-.32-1.24-.32-1.91s.12-1.31.32-1.91L3.16 7.06z" />
+        <path fill="#4285F4" d="M12 5.66c1.62 0 3.07.56 4.21 1.65l3.15-3.15C17.45 2.38 14.97 1.5 12 1.5 8.15 1.5 4.83 3.75 3.16 7.06l3.37 2.62C7.46 6.9 9.06 5.66 12 5.66z" />
+      </svg>
+    </span>
+  );
+}
+
+function GuestIcon() {
+  return (
+    <span className="option-icon option-icon-guest" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="12" cy="8" r="4" />
+        <path d="M5 20a7 7 0 0 1 14 0" />
+      </svg>
+    </span>
+  );
 }
 
 export function App() {
@@ -224,10 +261,10 @@ export function App() {
 
   return <div className={`app ${reducedMotion ? 'reduce-motion' : ''}`}>
     <a className="skip-link" href="#main">Đến nội dung chính</a>
-    {view !== 'play' && <header className="site-header"><div className="header-inner">
+    {view !== 'play' && view !== 'home' && <header className="site-header"><div className="header-inner">
       <button className="brand-button" onClick={() => navigate('home')} aria-label="CVPverse - Trang chủ"><Brand /></button>
       <nav aria-label="Điều hướng chính" className="main-nav">
-        <button aria-current={view === 'home' ? 'page' : undefined} onClick={() => navigate('home')}>Trang chủ</button>
+        <button onClick={() => navigate('home')}>Trang chủ</button>
         <button onClick={() => hasEntryIdentity ? navigate('play') : openGuest()}>Khám phá</button>
         <button aria-current={view === 'profile' ? 'page' : undefined} onClick={() => navigate('profile')}>Hồ sơ</button>
         <button aria-current={view === 'settings' ? 'page' : undefined} onClick={() => navigate('settings')}>Cài đặt</button>
@@ -243,51 +280,66 @@ export function App() {
     </div></header>}
 
     <main id="main" tabIndex={-1}>
-      {view === 'home' && <>
-        <section className="hero page-width"><div className="hero-copy">
-          <p className="eyebrow"><span aria-hidden="true">✦</span> KHÔNG GIAN 2D CỘNG ĐỒNG CVP</p>
-          <h1>Dù đi đâu,<br /><em>CVP vẫn là nhà.</em></h1>
-          <p className="hero-description">
-            Dạo bước khuôn viên 2D lấy cảm hứng từ Chuyên Vĩnh Phúc, vào nhanh bằng Khách hoặc Gmail và nhận huy hiệu xác thực qua Messenger.
-          </p>
-          <div className="actions">
-            <button className="button" onClick={openGuest}>Bắt đầu hành trình <span aria-hidden="true">→</span></button>
-            <button className="button button-outline" onClick={openGmail}>Đăng nhập bằng Gmail</button>
-            <button className="text-button" onClick={() => document.getElementById('about')?.scrollIntoView({ behavior: reducedMotion || window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })}>Tìm hiểu thêm <span aria-hidden="true">↓</span></button>
-          </div>
-          <ul className="entry-highlights" aria-label="Các hình thức tham gia">
-            <li><span aria-hidden="true">✧</span> Khách · Không cần tài khoản</li>
-            <li><span aria-hidden="true">✦</span> Gmail · Lưu hồ sơ &amp; mã xác thực</li>
-            <li><span aria-hidden="true">✓</span> Huy hiệu CVP · Admin duyệt qua Messenger</li>
-          </ul>
-        </div><figure className="hero-art"><img src="/art/m02-school-concept.png" alt="" /><figcaption className="art-label">CẢNH Ý TƯỞNG HƯ CẤU · KHÔNG PHẢI KHUÔN VIÊN CVP</figcaption></figure></section>
+      {view === 'home' && <section className="landing-stage" aria-label="Chào mừng về nhà, CVP">
+        <div className="landing-card">
+          <div className="landing-banner">KHÔNG GIAN 2D CỘNG ĐỒNG CVP</div>
+          <div className="landing-body">
+            <CvpEmblem />
+            <h1>Chào mừng về nhà, CVP!</h1>
+            <p className="landing-subtitle">
+              Dù đi đâu, CVP vẫn là nhà.
+            </p>
 
-        <section className="pillars page-width" id="about">
-          <div className="section-heading">
-            <div><p className="eyebrow">CHÀO MỪNG VỀ NHÀ</p><h2>Gọn gàng, quen thuộc và dễ bắt đầu.</h2></div>
-            <p>Bốn trải nghiệm cốt lõi đang từng bước hoàn thiện cho cộng đồng CVP.</p>
+            {account && (
+              <div className="landing-signed-in">
+                <span>
+                  Xin chào, <strong>{account.displayName}</strong>
+                  {account.verificationStatus === 'verified' && <strong className="hud-verified-badge">✓ CVP</strong>}
+                </span>
+                <button type="button" className="button button-small" onClick={() => navigate('play')}>
+                  Vào khuôn viên →
+                </button>
+              </div>
+            )}
+
+            <div className="landing-options">
+              <button type="button" className="landing-option landing-option-primary" onClick={openGmail}>
+                <GmailIcon />
+                <span className="option-copy">
+                  <strong>Đăng nhập bằng Gmail</strong>
+                  <small>Lưu hồ sơ cá nhân và gửi xác thực huy hiệu CVP qua Messenger.</small>
+                </span>
+                <span className="option-arrow" aria-hidden="true">→</span>
+              </button>
+
+              <button type="button" className="landing-option" onClick={openGuest}>
+                <GuestIcon />
+                <span className="option-copy">
+                  <strong>Vào nhanh bằng Chế độ Khách</strong>
+                  <small>Không cần tài khoản · Dạo bước khám phá khuôn viên ngay.</small>
+                </span>
+                <span className="option-arrow" aria-hidden="true">→</span>
+              </button>
+            </div>
           </div>
-          <div className="pillar-grid">
-            {pillars.map(([n, title, copy]) => (
-              <article className="pillar" key={n}>
-                <div className="pillar-top"><span className="pillar-number"><PillarIcon chapter={n} /></span><span>CHƯƠNG {n}</span></div>
-                <h3>{title}</h3>
-                <p>{copy}</p>
-                <span className="coming">Đang xây dựng</span>
-              </article>
-            ))}
+
+          <nav aria-label="Điều hướng chính" className="landing-nav">
+            <button type="button" onClick={() => hasEntryIdentity ? navigate('play') : openGuest()}>Khám phá</button>
+            <button type="button" onClick={() => navigate('profile')}>Hồ sơ</button>
+            <button type="button" onClick={() => navigate('settings')}>Cài đặt</button>
+          </nav>
+        </div>
+
+        <footer className="landing-meta">
+          <div className="landing-status" aria-label="Trạng thái ứng dụng">
+            <span><span className="dot ready" />Giao diện đã sẵn sàng.</span>
+            <span role="status"><span className={`dot ${connection === 'connected' ? 'ready' : ''}`} />{messages[connection]}</span>
           </div>
-          <div className="journey-strip" aria-label="Cách tham gia CVPverse">
-            {journeySteps.map(([step, title, copy]) => (
-              <article className="journey-card" key={step}>
-                <span className="eyebrow">{step}</span>
-                <h3>{title}</h3>
-                <p>{copy}</p>
-              </article>
-            ))}
-          </div>
-        </section>
-      </>}
+          <p className="landing-independent">
+            CVPverse là dự án độc lập do cộng đồng thực hiện, không phải sản phẩm chính thức của nhà trường.
+          </p>
+        </footer>
+      </section>}
 
       {view === 'play' && <section className="immersive-game" ref={gameShellRef} aria-label="Thế giới thử nghiệm">
         <GameViewport active={!dialog && !gamePanel} reducedMotion={reducedMotion} mapId={previewMap} guestName={activePlayerName}>
@@ -365,7 +417,7 @@ export function App() {
       {view === 'settings' && <section className="page-width inner-page narrow"><p className="eyebrow">THEO CÁCH CỦA BẠN</p><h1>Cài <em>đặt.</em></h1><p className="lead">Điều chỉnh trải nghiệm cho thoải mái hơn.</p><div className="panel settings-panel"><h2>Trải nghiệm</h2><label className="setting"><span><strong>Âm thanh</strong><small>Lưu lựa chọn của bạn; âm thanh sẽ có trong phiên bản sau.</small></span><input type="checkbox" role="switch" checked={sound} onChange={e => setSound(e.target.checked)} /></label><label className="setting"><span><strong>Giảm chuyển động</strong><small>Hạn chế chuyển động trong giao diện.</small></span><input type="checkbox" role="switch" checked={reducedMotion} onChange={e => setReducedMotion(e.target.checked)} /></label><p className="setting-note">Các lựa chọn được lưu trên thiết bị này, nếu trình duyệt cho phép.</p></div></section>}
     </main>
 
-    {view !== 'play' && <footer className="site-footer"><div className="page-width footer-inner"><div><Brand /><p>Dù đi đâu, CVP vẫn là nhà.</p></div><div className="footer-status" aria-label="Trạng thái ứng dụng"><p><span className="dot ready" />Giao diện đã sẵn sàng.</p><p role="status"><span className={`dot ${connection === 'connected' ? 'ready' : ''}`} />{messages[connection]}</p></div><p className="independent">CVPverse là dự án độc lập do cộng đồng thực hiện, không phải sản phẩm chính thức của nhà trường.</p></div></footer>}
+    {view !== 'play' && view !== 'home' && <footer className="site-footer"><div className="page-width footer-inner"><div><Brand /><p>Dù đi đâu, CVP vẫn là nhà.</p></div><div className="footer-status" aria-label="Trạng thái ứng dụng"><p><span className="dot ready" />Giao diện đã sẵn sàng.</p><p role="status"><span className={`dot ${connection === 'connected' ? 'ready' : ''}`} />{messages[connection]}</p></div><p className="independent">CVPverse là dự án độc lập do cộng đồng thực hiện, không phải sản phẩm chính thức của nhà trường.</p></div></footer>}
 
     {dialog === 'guest' && <div className="dialog-backdrop"><div className="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" aria-describedby="dialog-description" ref={dialogRef}>
       <button className="close" type="button" onClick={() => setDialog(null)} aria-label="Đóng">×</button>

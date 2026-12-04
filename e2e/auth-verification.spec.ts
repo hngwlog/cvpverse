@@ -6,10 +6,11 @@ test('clean landing page supports Gmail login and Messenger verification flow wi
   page.on('pageerror', error => errors.push(error.message));
 
   await page.goto('/');
-  await expect(page.getByRole('button', { name: /Bắt đầu hành trình/ })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Biểu trưng cộng đồng CVPverse' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Vào nhanh bằng Chế độ Khách/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /Đăng nhập bằng Gmail/ })).toBeVisible();
-  await expect(page.getByText(/Khách · Không cần tài khoản/)).toBeVisible();
-  await expect(page.getByText(/Admin duyệt qua Messenger/)).toBeVisible();
+  await expect(page.getByText(/Không cần tài khoản/)).toBeVisible();
+  await expect(page.getByText(/xác thực huy hiệu CVP qua Messenger/)).toBeVisible();
 
   await page.getByRole('button', { name: /Đăng nhập bằng Gmail/ }).click();
   const dialog = page.getByRole('dialog');

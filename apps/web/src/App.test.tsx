@@ -77,17 +77,18 @@ describe('giao diện khách', () => {
     });
   });
 
-  it('giới thiệu cảnh hư cấu và bốn nội dung đang xây dựng', async () => {
+  it('hiển thị màn hình chào mừng tối giản gồm logo CVPverse và hai hình thức vào', async () => {
     await render();
-    expect(container.querySelector('.hero-art img')?.getAttribute('src')).toBe('/art/m02-school-concept.png');
-    expect(container.querySelector('.hero-art figcaption')?.textContent).toContain('KHÔNG PHẢI KHUÔN VIÊN CVP');
-    expect(container.querySelectorAll('.pillar')).toHaveLength(4);
-    expect(container.querySelectorAll('.pillar .coming')).toHaveLength(4);
+    expect(container.querySelector('[aria-label="Biểu trưng cộng đồng CVPverse"]')).not.toBeNull();
+    expect(container.querySelector('.landing-card h1')?.textContent).toContain('Chào mừng về nhà, CVP!');
+    expect(container.textContent).toContain('Đăng nhập bằng Gmail');
+    expect(container.textContent).toContain('Vào nhanh bằng Chế độ Khách');
+    expect(container.textContent).toContain('dự án độc lập do cộng đồng thực hiện');
   });
 
   it('mở hộp thoại, nhập tên và vào giao diện khám phá', async () => {
     await render();
-    const button = Array.from(container.querySelectorAll('button')).find(item => item.textContent?.includes('Bắt đầu hành trình'));
+    const button = Array.from(container.querySelectorAll('button')).find(item => item.textContent?.includes('Vào nhanh bằng Chế độ Khách'));
     await act(async () => button?.click());
     expect(container.querySelector('[role="dialog"]')).not.toBeNull();
     const input = container.querySelector<HTMLInputElement>('#guest-name');
@@ -108,7 +109,7 @@ describe('giao diện khách', () => {
 
   it('tạm dừng điều khiển khi mở hướng dẫn và trả tiêu điểm khi đóng', async () => {
     await render();
-    const start = Array.from(container.querySelectorAll('button')).find(item => item.textContent?.includes('Bắt đầu hành trình'));
+    const start = Array.from(container.querySelectorAll('button')).find(item => item.textContent?.includes('Vào nhanh bằng Chế độ Khách'));
     await act(async () => start?.click());
     await act(async () => container.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
     const help = Array.from(container.querySelectorAll('button')).find(item => item.textContent === 'Hướng dẫn');
@@ -124,7 +125,7 @@ describe('giao diện khách', () => {
 
   it('giải thích khi trình duyệt không hỗ trợ toàn màn hình', async () => {
     await render();
-    const start = Array.from(container.querySelectorAll('button')).find(item => item.textContent?.includes('Bắt đầu hành trình'));
+    const start = Array.from(container.querySelectorAll('button')).find(item => item.textContent?.includes('Vào nhanh bằng Chế độ Khách'));
     await act(async () => start?.click());
     await act(async () => container.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
     const button = Array.from(container.querySelectorAll('button')).find(item => item.textContent === 'Toàn màn hình');
@@ -136,7 +137,7 @@ describe('giao diện khách', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     game.mount.mockImplementationOnce(() => { throw new Error('Không thể khởi tạo'); });
     await render();
-    const start = Array.from(container.querySelectorAll('button')).find(item => item.textContent?.includes('Bắt đầu hành trình'));
+    const start = Array.from(container.querySelectorAll('button')).find(item => item.textContent?.includes('Vào nhanh bằng Chế độ Khách'));
     await act(async () => start?.click());
     await act(async () => container.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('Không thể tải bản đồ');
@@ -155,7 +156,7 @@ describe('giao diện khách', () => {
       return { destroy: game.destroy, setInput: game.setInput, setActive: game.setActive };
     });
     await render();
-    const start = Array.from(container.querySelectorAll('button')).find(item => item.textContent?.includes('Bắt đầu hành trình'));
+    const start = Array.from(container.querySelectorAll('button')).find(item => item.textContent?.includes('Vào nhanh bằng Chế độ Khách'));
     await act(async () => start?.click());
     await act(async () => container.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
     expect(container.querySelector('.game-overlay[role="status"]')?.textContent).toContain('Đang tải bản đồ');
@@ -177,7 +178,7 @@ describe('giao diện khách', () => {
   it('truyền lựa chọn giảm chuyển động của khách vào trò chơi', async () => {
     localStorage.setItem('cvp-reduced-motion', 'true');
     await render();
-    const start = Array.from(container.querySelectorAll('button')).find(item => item.textContent?.includes('Bắt đầu hành trình'));
+    const start = Array.from(container.querySelectorAll('button')).find(item => item.textContent?.includes('Vào nhanh bằng Chế độ Khách'));
     await act(async () => start?.click());
     await act(async () => container.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
     expect(game.mount).toHaveBeenCalledWith(expect.any(HTMLElement), expect.objectContaining({ reducedMotion: true }));
@@ -188,7 +189,7 @@ describe('giao diện khách', () => {
     const query = { matches: false, addEventListener: vi.fn((_type: string, callback: () => void) => { listener = callback; }), removeEventListener: vi.fn() };
     vi.stubGlobal('matchMedia', vi.fn(() => query));
     await render();
-    const start = Array.from(container.querySelectorAll('button')).find(item => item.textContent?.includes('Bắt đầu hành trình'));
+    const start = Array.from(container.querySelectorAll('button')).find(item => item.textContent?.includes('Vào nhanh bằng Chế độ Khách'));
     await act(async () => start?.click());
     await act(async () => container.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
     expect(game.mount).toHaveBeenLastCalledWith(expect.any(HTMLElement), expect.objectContaining({ reducedMotion: false }));
@@ -200,7 +201,7 @@ describe('giao diện khách', () => {
 
   it('đóng hộp thoại bằng Escape và trả lại tiêu điểm', async () => {
     await render();
-    const button = Array.from(container.querySelectorAll('button')).find(item => item.textContent?.includes('Bắt đầu hành trình'));
+    const button = Array.from(container.querySelectorAll('button')).find(item => item.textContent?.includes('Vào nhanh bằng Chế độ Khách'));
     button?.focus();
     await act(async () => button?.click());
     await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));

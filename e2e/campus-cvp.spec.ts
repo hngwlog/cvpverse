@@ -14,7 +14,7 @@ test('campus reconstruction shows its provenance and accepts gameplay input', as
   page.on('pageerror', error => errors.push(error.message));
 
   await page.goto('/?map=campus-cvp');
-  await page.getByRole('button', { name: /Bắt đầu hành trình/ }).click();
+  await page.getByRole('button', { name: /Vào nhanh bằng Chế độ Khách/ }).click();
   await page.getByRole('button', { name: /Tiếp tục với tư cách khách/ }).click();
 
   const canvas = page.locator('.game-viewport canvas');
@@ -66,7 +66,7 @@ test('campus reconstruction shows its provenance and accepts gameplay input', as
 
 test('landmark, controls and provenance stay clear at responsive breakpoints', async ({ page }, testInfo) => {
   await page.goto('/?map=campus-cvp');
-  await page.getByRole('button', { name: /Bắt đầu hành trình/ }).click();
+  await page.getByRole('button', { name: /Vào nhanh bằng Chế độ Khách/ }).click();
   await page.getByRole('button', { name: /Tiếp tục với tư cách khách/ }).click();
   const landmark = page.getByText('Cổng chính · vị trí mô phỏng');
   const hud = page.locator('.immersive-hud-row');

@@ -14,7 +14,7 @@ test('approved campus preview loads all sheets and accepts gameplay input', asyn
   page.on('pageerror', error => errors.push(error.message));
 
   await page.goto('/?map=campus-asset-test');
-  await page.getByRole('button', { name: /Bắt đầu hành trình/ }).click();
+  await page.getByRole('button', { name: /Vào nhanh bằng Chế độ Khách/ }).click();
   await page.getByRole('button', { name: /Tiếp tục với tư cách khách/ }).click();
 
   const canvas = page.locator('.game-viewport canvas');
