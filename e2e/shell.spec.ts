@@ -72,7 +72,7 @@ test('guest journey, settings and reload', async ({ page }) => {
   await page.getByLabel('Tên của bạn').fill('Mây');
   await page.getByLabel('Niên khóa').selectOption('K28');
   await page.getByLabel('Lớp chuyên').selectOption('Chuyên Tin');
-  await dialog.getByRole('button', { name: 'Nữ', exact: true }).click();
+  await dialog.getByLabel('Kiểu tóc').selectOption('long');
   await dialog.getByRole('button', { name: /Tiếp tục với tư cách khách/ }).click();
   await expect(page.getByText('Khách: Mây')).toBeVisible();
   await expect(page.locator('.immersive-identity')).toContainText('K28 · Tin');

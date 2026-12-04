@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { PlayerAppearance } from '../playerProfile';
+import { AVATAR_ORIGIN, AVATAR_WALK_FRAME_COUNT, avatarTextureKey, type AvatarDirection } from './avatarSprite';
 import { createCampusAtmosphere, createChibiPlayerTextures, type AtmosphereHandle } from './campusAtmosphere';
 import { canMoveBetweenDormSpawns, dormCorridorForFloor, dormSection } from './dormLayout';
 import { createInteriorSignage, type InteriorSignageHandle } from './interiorSignage';
@@ -526,8 +527,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     }
     private createTextures() {
       const textures = this.textures as { exists?: (key: string) => boolean } | undefined;
-      if (!textures?.exists?.('player-down-0')) {
-        // Original procedural chibi placeholder character, intentionally replaceable by M07 sprites.
+      if (!textures?.exists?.(avatarTextureKey('down'))) {
         createChibiPlayerTextures(this, callbacks.playerAppearance);
       }
       createVehicleTextures(this, callbacks.playerAppearance);
@@ -553,7 +553,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     private npcNodes: Array<{ sprite: Phaser.GameObjects.Image; label?: Phaser.GameObjects.Text }> = [];
     private sportPoints: SportActivityPoint[] = [];
     private position: Vector = { x: 0, y: 0 };
-    private direction: 'down' | 'up' | 'left' | 'right' = 'down';
+    private direction: AvatarDirection = 'down';
     private elevation: ElevationLevel = 'ground';
     private activeBridge: BridgeOverpass | null = null;
     private walkCycleMs = 0;
@@ -602,10 +602,10 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
         this.playerShadow?.setPosition(this.position.x, this.position.y - 1).setDepth(onBridge ? this.world.height + 2.5 : -0.35);
         this.nameplate?.setPosition(this.position.x, this.position.y - 40);
         this.player
-          .setOrigin(0.5, 1)
+          .setOrigin(AVATAR_ORIGIN.x, AVATAR_ORIGIN.y)
           .setPosition(this.position.x, this.position.y)
           .setDepth(baseDepth)
-          .setTexture(`player-${this.direction}-${frame}`);
+          .setTexture(avatarTextureKey(this.direction, frame));
       }
     }
     private clearMovePath() {
@@ -823,7 +823,9 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
       }
 
       this.playerShadow = this.add.image(this.position.x, this.position.y - 1, 'player-shadow').setOrigin(0.5, 0.5).setDepth(-0.35);
-      this.player = this.add.image(this.position.x, this.position.y, `player-${this.direction}-0`).setOrigin(0.5, 1);
+      this.player = this.add
+        .image(this.position.x, this.position.y, avatarTextureKey(this.direction))
+        .setOrigin(AVATAR_ORIGIN.x, AVATAR_ORIGIN.y);
       if (callbacks.guestName && typeof this.add.text === 'function') {
         const alias = callbacks.guestName.trim().slice(0, 18);
         if (alias) {
@@ -914,7 +916,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
           this.direction = 'up';
           this.playerShadow?.setPosition(this.position.x, this.position.y - 1);
           this.nameplate?.setPosition(this.position.x, this.position.y - 36);
-          this.player?.setPosition(this.position.x, this.position.y - 4).setDepth(this.position.y + 2).setTexture('player-up-0');
+          this.player?.setPosition(this.position.x, this.position.y - 4).setDepth(this.position.y + 2).setTexture(avatarTextureKey('up'));
           this.updateInteraction(this.position);
         },
         standUp: () => {
@@ -1183,7 +1185,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
       }
       this.drawMoveMarker(time);
       this.walkCycleMs = moving ? this.walkCycleMs + delta : 0;
-      const frame = moving ? Math.floor(this.walkCycleMs / 115) % 4 : 0;
+      const frame = moving ? Math.floor(this.walkCycleMs / 115) % AVATAR_WALK_FRAME_COUNT : 0;
       this.applyPlayerVisual(frame);
     }
   }

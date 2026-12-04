@@ -1,12 +1,4 @@
-export type PlayerGender = 'male' | 'female';
 export type PlayerRole = 'student' | 'alumni' | 'visitor';
-
-export interface PlayerAppearance {
-  gender: PlayerGender;
-  skinColor: string;
-  hairColor: string;
-  accentColor: string;
-}
 
 export interface GuestProfile {
   displayName: string;
@@ -74,14 +66,38 @@ export const HAIR_SWATCHES: ReadonlyArray<SwatchOption> = [
 ];
 
 export const ACCENT_SWATCHES: ReadonlyArray<SwatchOption> = [
-  { value: '#4b8ea8', label: 'Áo xanh CVP' },
-  { value: '#4b7f67', label: 'Áo xanh lá' },
-  { value: '#b85d4b', label: 'Áo đỏ gạch' },
-  { value: '#665b94', label: 'Áo tím than' },
+  { value: '#4b8ea8', label: 'Xanh lam' },
+  { value: '#4b7f67', label: 'Xanh lá' },
+  { value: '#b85d4b', label: 'Đỏ gạch' },
+  { value: '#665b94', label: 'Tím than' },
 ];
 
+export const AVATAR_ASSET_MANIFEST = {
+  hairStyle: [{ value: 'short', label: 'Tóc ngắn' }, { value: 'long', label: 'Tóc dài' }],
+  clothing: [
+    { value: 'uniform', label: 'Đồng phục mẫu (không chính thức)' },
+    { value: 'casual', label: 'Áo thường ngày' },
+  ],
+  pants: [
+    { value: 'navy', label: 'Quần xanh đậm' },
+    { value: 'charcoal', label: 'Quần xám than' },
+    { value: 'pleated', label: 'Váy xếp ly' },
+  ],
+  accessory: [{ value: 'none', label: 'Không đeo' }, { value: 'glasses', label: 'Kính' }],
+  skinColor: SKIN_SWATCHES,
+  hairColor: HAIR_SWATCHES,
+  accentColor: ACCENT_SWATCHES,
+} as const;
+
+export type PlayerAppearance = {
+  -readonly [Layer in keyof typeof AVATAR_ASSET_MANIFEST]: typeof AVATAR_ASSET_MANIFEST[Layer][number]['value'];
+};
+
 export const DEFAULT_APPEARANCE: PlayerAppearance = {
-  gender: 'male',
+  hairStyle: 'short',
+  clothing: 'uniform',
+  pants: 'navy',
+  accessory: 'none',
   skinColor: '#f9cda8',
   hairColor: '#24364e',
   accentColor: '#4b8ea8',
@@ -97,8 +113,29 @@ export const DEFAULT_GUEST_PROFILE: GuestProfile = {
 
 const STORAGE_KEY = 'cvp-guest-profile';
 
-function isAllowedHex(value: unknown, list: ReadonlyArray<SwatchOption>): value is string {
-  return typeof value === 'string' && list.some(item => item.value === value);
+const STORAGE_VERSION = 1;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function assetId<Id extends string>(value: unknown, options: readonly { value: Id }[], fallback: Id): Id {
+  return options.find(option => option.value === value)?.value ?? fallback;
+}
+
+export function normalizeAppearance(value: unknown): PlayerAppearance {
+  const appearance = isRecord(value) ? value : {};
+  const assets = AVATAR_ASSET_MANIFEST;
+  const defaults = DEFAULT_APPEARANCE;
+  return {
+    hairStyle: assetId(appearance.hairStyle, assets.hairStyle, defaults.hairStyle),
+    clothing: assetId(appearance.clothing, assets.clothing, defaults.clothing),
+    pants: assetId(appearance.pants, assets.pants, defaults.pants),
+    accessory: assetId(appearance.accessory, assets.accessory, defaults.accessory),
+    skinColor: assetId(appearance.skinColor, assets.skinColor, defaults.skinColor),
+    hairColor: assetId(appearance.hairColor, assets.hairColor, defaults.hairColor),
+    accentColor: assetId(appearance.accentColor, assets.accentColor, defaults.accentColor),
+  };
 }
 
 export function formatClassCohort(cohort: string, className: string): string {
@@ -138,22 +175,23 @@ export function readStoredGuestProfile(): GuestProfile {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_GUEST_PROFILE;
     const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== 'object' || parsed === null) return DEFAULT_GUEST_PROFILE;
-    const rec = parsed as Record<string, unknown>;
-    const app = (typeof rec.appearance === 'object' && rec.appearance !== null
-      ? rec.appearance
-      : {}) as Record<string, unknown>;
+    if (!isRecord(parsed)) return DEFAULT_GUEST_PROFILE;
+    const legacy = !('version' in parsed);
+    const rec = legacy ? parsed : parsed.profile;
+    if ((!legacy && parsed.version !== STORAGE_VERSION) || !isRecord(rec)) return DEFAULT_GUEST_PROFILE;
+    const appearance = legacy && isRecord(rec.appearance)
+      ? {
+          ...rec.appearance,
+          hairStyle: rec.appearance.gender === 'female' ? 'long' : 'short',
+          pants: rec.appearance.gender === 'female' ? 'pleated' : 'navy',
+        }
+      : rec.appearance;
     return {
       displayName: typeof rec.displayName === 'string' ? rec.displayName.slice(0, 30) : '',
       cohort: typeof rec.cohort === 'string' && CVP_COHORTS.some(c => c.value === rec.cohort) ? rec.cohort : '',
       className: typeof rec.className === 'string' && CVP_CLASSES.some(c => c.value === rec.className) ? rec.className : '',
       role: rec.role === 'student' || rec.role === 'alumni' || rec.role === 'visitor' ? rec.role : 'student',
-      appearance: {
-        gender: app.gender === 'female' ? 'female' : 'male',
-        skinColor: isAllowedHex(app.skinColor, SKIN_SWATCHES) ? app.skinColor : DEFAULT_APPEARANCE.skinColor,
-        hairColor: isAllowedHex(app.hairColor, HAIR_SWATCHES) ? app.hairColor : DEFAULT_APPEARANCE.hairColor,
-        accentColor: isAllowedHex(app.accentColor, ACCENT_SWATCHES) ? app.accentColor : DEFAULT_APPEARANCE.accentColor,
-      },
+      appearance: normalizeAppearance(appearance),
     };
   } catch {
     return DEFAULT_GUEST_PROFILE;
@@ -162,7 +200,7 @@ export function readStoredGuestProfile(): GuestProfile {
 
 export function saveStoredGuestProfile(profile: GuestProfile): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: STORAGE_VERSION, profile }));
   } catch {
     /* Local storage is optional. */
   }
@@ -172,11 +210,4 @@ export function hexToColorNumber(hex: string, fallback: number): number {
   const clean = hex.startsWith('#') ? hex.slice(1) : hex;
   if (!/^[0-9a-fA-F]{6}$/.test(clean)) return fallback;
   return Number.parseInt(clean, 16);
-}
-
-export function lightenColor(color: number, amount = 34): number {
-  const r = Math.min(255, ((color >> 16) & 0xff) + amount);
-  const g = Math.min(255, ((color >> 8) & 0xff) + amount);
-  const b = Math.min(255, (color & 0xff) + amount);
-  return (r << 16) | (g << 8) | b;
 }

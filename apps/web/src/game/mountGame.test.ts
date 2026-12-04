@@ -8,6 +8,7 @@ const mock = vi.hoisted(() => ({
   disconnect: vi.fn(),
   follow: vi.fn(),
   position: vi.fn(),
+  texture: vi.fn(),
   objectDepth: vi.fn(),
   playerDepth: vi.fn(),
   bounds: vi.fn(),
@@ -48,7 +49,7 @@ vi.mock('phaser', () => {
       },
       image: () => {
         if (mock.failWorld) throw new Error('cannot create world');
-        const image = { setOrigin: () => image, setDisplaySize: () => image, setPosition: (...args: number[]) => { mock.position(...args); return image; }, setDepth: (depth: number) => { mock.playerDepth(depth); return image; }, setTexture: () => image };
+        const image = { setOrigin: () => image, setDisplaySize: () => image, setPosition: (...args: number[]) => { mock.position(...args); return image; }, setDepth: (depth: number) => { mock.playerDepth(depth); return image; }, setTexture: (key: string) => { mock.texture(key); return image; } };
         return image;
       },
       text: (...args: unknown[]) => {
@@ -148,6 +149,27 @@ describe('game scene lifecycle', () => {
     scene.update(32, 16);
     expect(mock.playerDepth).toHaveBeenLastCalledWith(mock.position.mock.lastCall?.[1]);
     expect(mock.playerDepth.mock.lastCall?.[0]).toBeGreaterThan(590);
+    handle.destroy();
+  });
+  it('uses walking frames and settles to the matching idle texture in all four directions', () => {
+    prepareObserver();
+    mock.failWorld = false;
+    const handle = mountGame(document.createElement('div'), { onReady: vi.fn(), onError: vi.fn() });
+    const scene = campus();
+    scene.create();
+    let time = 0;
+    for (const [direction, x, y] of [['down', 0, 1], ['up', 0, -1], ['left', -1, 0], ['right', 1, 0]] as const) {
+      handle.setInput({ x, y });
+      for (const frame of [1, 2, 3]) {
+        time += 115;
+        scene.update(time, 115);
+        expect(mock.texture).toHaveBeenLastCalledWith(`player-${direction}-${frame}`);
+      }
+      handle.setInput({ x: 0, y: 0 });
+      time += 16;
+      scene.update(time, 16);
+      expect(mock.texture).toHaveBeenLastCalledWith(`player-${direction}-0`);
+    }
     handle.destroy();
   });
   it('initializes a second map with its own bounds and spawn', () => {

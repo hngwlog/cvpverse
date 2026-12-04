@@ -2,6 +2,7 @@ import type { AuthConfigResponse } from '@cvpverse/shared';
 import type { FormEvent, RefObject } from 'react';
 import {
   ACCENT_SWATCHES,
+  AVATAR_ASSET_MANIFEST,
   CVP_CLASSES,
   CVP_COHORTS,
   HAIR_SWATCHES,
@@ -13,76 +14,31 @@ import {
   type PlayerRole,
 } from './playerProfile';
 
+import { AVATAR_FRAME_HEIGHT, AVATAR_FRAME_WIDTH, composeAvatarFrame } from './game/avatarSprite';
+
 export function ChibiPreview({ appearance, size = 112 }: { appearance: PlayerAppearance; size?: number }) {
-  const { gender, skinColor, hairColor, accentColor } = appearance;
   return (
     <svg
-      viewBox="0 0 64 76"
+      viewBox={`0 0 ${AVATAR_FRAME_WIDTH} ${AVATAR_FRAME_HEIGHT}`}
       width={size}
-      height={Math.round((size * 76) / 64)}
+      height={Math.round((size * AVATAR_FRAME_HEIGHT) / AVATAR_FRAME_WIDTH)}
       aria-hidden="true"
+      shapeRendering="crispEdges"
       className="chibi-preview-svg"
     >
-      {/* Ground shadow */}
-      <ellipse cx="32" cy="70" rx="18" ry="4.5" fill="#1b372c" opacity="0.2" />
-      {/* Back hair for female style */}
-      {gender === 'female' && (
-        <path
-          d="M14 25 C12 37 14 48 18 50 L46 50 C50 48 52 37 50 25 Z"
-          fill={hairColor}
-          stroke="#1e2f44"
-          strokeWidth="2.4"
-          strokeLinejoin="round"
-        />
-      )}
-      {/* Shoes */}
-      <rect x="20" y="61" width="9" height="8" rx="3" fill="#26384d" stroke="#1e2f44" strokeWidth="2" />
-      <rect x="35" y="61" width="9" height="8" rx="3" fill="#26384d" stroke="#1e2f44" strokeWidth="2" />
-      {/* Torso */}
-      <rect x="19" y="40" width="26" height="23" rx="6" fill="#fcfaf2" stroke="#1e2f44" strokeWidth="2.4" />
-      <rect x="20.2" y="54" width="23.6" height="8" rx="2" fill="#3b5c80" />
-      <path d="M24 41.5 H40 L37 47 H27 Z" fill={accentColor} />
-      <circle cx="32" cy="50" r="1.6" fill={accentColor} />
-      {/* Arms */}
-      <rect x="13.5" y="42" width="6" height="12" rx="3" fill="#fcfaf2" stroke="#1e2f44" strokeWidth="2.2" />
-      <rect x="44.5" y="42" width="6" height="12" rx="3" fill="#fcfaf2" stroke="#1e2f44" strokeWidth="2.2" />
-      <circle cx="16.5" cy="54" r="2.7" fill={skinColor} stroke="#1e2f44" strokeWidth="1.6" />
-      <circle cx="47.5" cy="54" r="2.7" fill={skinColor} stroke="#1e2f44" strokeWidth="1.6" />
-      {/* Head */}
-      <ellipse cx="32" cy="25" rx="18" ry="16" fill={skinColor} stroke="#1e2f44" strokeWidth="2.6" />
-      {/* Hair crown & bangs */}
-      <path
-        d="M14 23 C14 11 22 7 32 7 C42 7 50 11 50 23 C46 17 41 18 37 15 C34 19 29 19 25 15 C21 19 17 18 14 23 Z"
-        fill={hairColor}
-        stroke="#1e2f44"
-        strokeWidth="2.2"
-        strokeLinejoin="round"
-      />
-      {/* Cute top hair tuft */}
-      <path d="M31 7 C31 2 35 2 36 5 C34 6 33 7 31 7 Z" fill={hairColor} stroke="#1e2f44" strokeWidth="1.6" />
-      {/* Side locks */}
-      {gender === 'female' ? (
-        <>
-          <rect x="14" y="21" width="4.5" height="16" rx="2" fill={hairColor} />
-          <rect x="45.5" y="21" width="4.5" height="16" rx="2" fill={hairColor} />
-        </>
-      ) : (
-        <>
-          <rect x="14.5" y="20" width="3.5" height="8" rx="1.5" fill={hairColor} />
-          <rect x="46" y="20" width="3.5" height="8" rx="1.5" fill={hairColor} />
-        </>
-      )}
-      {/* Eyes, sparkle, cheeks, smile */}
-      <ellipse cx="24.5" cy="27" rx="2.3" ry="3" fill="#1e2f44" />
-      <ellipse cx="39.5" cy="27" rx="2.3" ry="3" fill="#1e2f44" />
-      <circle cx="23.8" cy="25.8" r="0.9" fill="#ffffff" />
-      <circle cx="38.8" cy="25.8" r="0.9" fill="#ffffff" />
-      <ellipse cx="20.5" cy="31.5" rx="3" ry="1.8" fill="#f28d96" opacity="0.82" />
-      <ellipse cx="43.5" cy="31.5" rx="3" ry="1.8" fill="#f28d96" opacity="0.82" />
-      <path d="M29.5 32.5 Q32 35 34.5 32.5" fill="none" stroke="#8a4b48" strokeWidth="1.8" strokeLinecap="round" />
+      {composeAvatarFrame(appearance).map(({ color, ...rect }, index) => (
+        <rect key={index} {...rect} fill={color} />
+      ))}
     </svg>
   );
 }
+
+const AVATAR_SELECTS = [
+  { layer: 'hairStyle', label: 'Kiểu tóc' },
+  { layer: 'clothing', label: 'Trang phục' },
+  { layer: 'pants', label: 'Quần hoặc váy' },
+  { layer: 'accessory', label: 'Phụ kiện' },
+] as const;
 
 interface PlayerSetupModalProps {
   mode: 'guest' | 'gmail';
@@ -151,8 +107,8 @@ export function PlayerSetupModal({
           <h2 id={titleId}>{isGmail ? 'Tạo hồ sơ & vào bằng Gmail' : 'Thiết lập nhân vật & thông tin'}</h2>
           <p id={descId}>
             {isGmail
-              ? 'Email chỉ dùng làm khóa tài khoản và không hiển thị công khai. Chọn biệt danh, khóa/lớp và ngoại hình của bạn.'
-              : 'Chọn biệt danh, niên khóa, lớp chuyên và ngoại hình chibi trước khi dạo bước trong khuôn viên CVP.'}
+              ? 'Email chỉ dùng làm khóa tài khoản và không hiển thị công khai. Chọn biệt danh và ngoại hình; niên khóa và lớp không bắt buộc.'
+              : 'Bạn có thể dùng nhân vật mặc định hoặc chỉnh ngoại hình chibi. Niên khóa và lớp không bắt buộc.'}
           </p>
         </div>
 
@@ -257,27 +213,26 @@ export function PlayerSetupModal({
             </div>
 
             <div className="setup-appearance">
-              <div className="setup-field">
-                <span className="setup-group-label">Kiểu nhân vật</span>
-                <div className="setup-pills" role="group" aria-label="Kiểu nhân vật">
-                  <button
-                    type="button"
-                    className={`setup-pill ${appearance.gender === 'male' ? 'active' : ''}`}
-                    aria-pressed={appearance.gender === 'male'}
-                    onClick={() => onAppearanceChange({ gender: 'male' })}
+              {AVATAR_SELECTS.map(({ layer, label }) => (
+                <div className="setup-field" key={layer}>
+                  <label htmlFor={`avatar-${layer}`}>{label}</label>
+                  <select
+                    id={`avatar-${layer}`}
+                    value={appearance[layer]}
+                    onChange={event => {
+                      const option = AVATAR_ASSET_MANIFEST[layer].find(item => item.value === event.target.value);
+                      if (option) onAppearanceChange({ [layer]: option.value });
+                    }}
                   >
-                    Nam
-                  </button>
-                  <button
-                    type="button"
-                    className={`setup-pill ${appearance.gender === 'female' ? 'active' : ''}`}
-                    aria-pressed={appearance.gender === 'female'}
-                    onClick={() => onAppearanceChange({ gender: 'female' })}
-                  >
-                    Nữ
-                  </button>
+                    {AVATAR_ASSET_MANIFEST[layer].map(option => (
+                      <option key={option.value} value={option.value}>{option.label}</option>
+                    ))}
+                  </select>
                 </div>
-              </div>
+              ))}
+              {appearance.clothing === 'uniform' && (
+                <p className="form-hint">Mẫu đồng phục hư cấu, không phải đồng phục chính thức của trường.</p>
+              )}
 
               <div className="setup-swatches-grid">
                 <div className="setup-field">

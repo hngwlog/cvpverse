@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HEALTH_PATH } from '@cvpverse/shared';
 import { App } from './App';
+import { DEFAULT_APPEARANCE } from './playerProfile';
 
 const game = vi.hoisted(() => ({ destroy: vi.fn(), setInput: vi.fn(), setActive: vi.fn(), mount: vi.fn() }));
 vi.mock('./game/mountGame', () => ({ mountGame: game.mount }));
@@ -102,7 +103,7 @@ describe('giao diện khách', () => {
     expect(container.textContent).toContain('CVP mô phỏng');
     expect(container.querySelector('[aria-label="Khu vực trò chơi thử nghiệm"]')).not.toBeNull();
     expect(game.mount).toHaveBeenCalledOnce();
-    expect(game.mount).toHaveBeenCalledWith(expect.any(HTMLElement), expect.objectContaining({ mapId: 'campus-cvp' }));
+    expect(game.mount).toHaveBeenCalledWith(expect.any(HTMLElement), expect.objectContaining({ mapId: 'campus-cvp', playerAppearance: DEFAULT_APPEARANCE }));
     const home = Array.from(container.querySelectorAll('button')).find(item => item.textContent?.includes('Về trang chủ'));
     await act(async () => home?.click());
     expect(game.destroy).toHaveBeenCalledOnce();
@@ -118,7 +119,7 @@ describe('giao diện khách', () => {
     if (!nameInput || !cohortSelect || !classSelect) throw new Error('Missing setup controls');
     const inputSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
     const selectSetter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
-    const femaleBtn = Array.from(container.querySelectorAll('button')).find(item => item.textContent === 'Nữ');
+    const hairStyle = container.querySelector<HTMLSelectElement>('#avatar-hairStyle');
     const hairBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Tóc nâu hạt dẻ"]');
     await act(async () => {
       inputSetter?.call(nameInput, 'An');
@@ -127,7 +128,8 @@ describe('giao diện khách', () => {
       cohortSelect.dispatchEvent(new Event('change', { bubbles: true }));
       selectSetter?.call(classSelect, 'Chuyên Tin');
       classSelect.dispatchEvent(new Event('change', { bubbles: true }));
-      femaleBtn?.click();
+      selectSetter?.call(hairStyle, 'long');
+      hairStyle?.dispatchEvent(new Event('change', { bubbles: true }));
       hairBtn?.click();
     });
     expect(container.querySelector('.setup-id-card')?.textContent).toContain('K28 · Chuyên Tin');
@@ -140,7 +142,7 @@ describe('giao diện khách', () => {
         mapId: 'campus-cvp',
         guestName: 'An',
         playerAppearance: expect.objectContaining({
-          gender: 'female',
+          hairStyle: 'long',
           hairColor: '#6e442c',
         }),
       }),
