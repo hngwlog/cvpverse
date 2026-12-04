@@ -13,6 +13,7 @@ import {
 } from './api';
 import { CampusOverview } from './CampusOverview';
 import { GameViewport, type GameViewportHandle } from './GameViewport';
+import { LandingPage } from './LandingPage';
 import { getRoomDefinition, type RoomDefinition } from './game/rooms';
 import { ChibiPreview, PlayerSetupModal } from './PlayerSetupModal';
 import { readOrCreateCardId } from './communityCard';
@@ -434,79 +435,28 @@ export function App() {
     </div></header>}
 
     <main id="main" tabIndex={-1}>
-      {view === 'home' && <section className="landing-stage" aria-label="Chào mừng về nhà, CVP">
-        <div className="landing-card">
-          <div className="landing-banner">KHÔNG GIAN 2D CỘNG ĐỒNG CVP</div>
-          <div className="landing-body">
-            <CvpEmblem />
-            <h1>Chào mừng về nhà, CVP!</h1>
-            <p className="landing-subtitle">
-              Dù đi đâu, CVP vẫn là nhà.
-            </p>
-
-            {oauthResult === 'error' && (
-              <p className="form-error" role="alert">Không thể đăng nhập bằng Google. Bạn có thể thử lại hoặc tiếp tục với Chế độ Khách.</p>
-            )}
-
-            {signedIn && (
-              <div className="landing-signed-in">
-                <span>
-                  Xin chào, <strong>{activeBaseName}</strong>
-                  {(googleAccount?.identity.membership === 'verified' || account?.verificationStatus === 'verified') && <strong className="hud-verified-badge">✓ CVP</strong>}
-                </span>
-                <button type="button" className="button button-small" onClick={() => navigate('play')}>
-                  Vào khuôn viên →
-                </button>
-              </div>
-            )}
-
-            <div className="landing-options">
-              {!signedIn && googleEnabled && <a className="landing-option landing-option-primary" href={AUTH_GOOGLE_PATH}>
-                <GoogleIcon />
-                <span className="option-copy">
-                  <strong>Đăng nhập bằng Google</strong>
-                  <small>Lưu hồ sơ riêng tư qua các thiết bị.</small>
-                </span>
-                <span className="option-arrow" aria-hidden="true">→</span>
-              </a>}
-
-              {!signedIn && !googleEnabled && fixtureEnabled && <button type="button" className="landing-option landing-option-primary" onClick={openGmail}>
-                <GoogleIcon />
-                <span className="option-copy">
-                  <strong>Đăng nhập bằng Gmail</strong>
-                  <small>Chỉ dùng dữ liệu giả để kiểm thử.</small>
-                </span>
-                <span className="option-arrow" aria-hidden="true">→</span>
-              </button>}
-
-              {!googleSignedIn && <button type="button" className="landing-option" onClick={openGuest}>
-                <GuestIcon />
-                <span className="option-copy">
-                  <strong>Vào nhanh bằng Chế độ Khách</strong>
-                  <small>Không cần tài khoản · Dạo bước khám phá khuôn viên ngay.</small>
-                </span>
-                <span className="option-arrow" aria-hidden="true">→</span>
-              </button>}
-            </div>
-          </div>
-
-          <nav aria-label="Điều hướng chính" className="landing-nav">
-            <button type="button" onClick={() => hasEntryIdentity ? navigate('play') : openGuest()}>Khám phá</button>
-            <button type="button" onClick={() => navigate('profile')}>Hồ sơ</button>
-            <button type="button" onClick={() => navigate('settings')}>Cài đặt</button>
-          </nav>
-        </div>
-
-        <footer className="landing-meta">
-          <div className="landing-status" aria-label="Trạng thái ứng dụng">
-            <span><span className="dot ready" />Giao diện đã sẵn sàng.</span>
-            <span role="status"><span className={`dot ${connection === 'connected' ? 'ready' : ''}`} />{messages[connection]}</span>
-          </div>
-          <p className="landing-independent">
-            CVPverse là dự án độc lập do cộng đồng thực hiện, không phải sản phẩm chính thức của nhà trường.
-          </p>
-        </footer>
-      </section>}
+      {view === 'home' && (
+        <LandingPage
+          emblem={<CvpEmblem />}
+          googleIcon={<GoogleIcon />}
+          guestIcon={<GuestIcon />}
+          oauthResult={oauthResult}
+          signedIn={signedIn}
+          googleEnabled={googleEnabled}
+          googleSignedIn={googleSignedIn}
+          fixtureEnabled={fixtureEnabled}
+          verified={googleAccount?.identity.membership === 'verified' || account?.verificationStatus === 'verified'}
+          hasEntryIdentity={hasEntryIdentity}
+          activeBaseName={activeBaseName}
+          connectionReady={connection === 'connected'}
+          connectionMessage={messages[connection]}
+          onEnterPlay={() => navigate('play')}
+          onOpenGuest={openGuest}
+          onOpenGmail={openGmail}
+          onNavigateProfile={() => navigate('profile')}
+          onNavigateSettings={() => navigate('settings')}
+        />
+      )}
 
       {view === 'play' && <section className="immersive-game" ref={gameShellRef} aria-label="Thế giới thử nghiệm">
         <GameViewport

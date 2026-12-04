@@ -241,7 +241,7 @@ describe('giao diện khách', () => {
   it('hiển thị logo CVPverse và chỉ mở Chế độ Khách khi chưa có cấu hình tài khoản', async () => {
     await render();
     expect(container.querySelector('[aria-label="Biểu trưng cộng đồng CVPverse"]')).not.toBeNull();
-    expect(container.querySelector('.landing-card h1')?.textContent).toContain('Chào mừng về nhà, CVP!');
+    expect(container.querySelector('.landing-sheet h1')?.textContent).toContain('Chào mừng về nhà, CVP!');
     expect(container.textContent).not.toContain('Đăng nhập bằng Gmail');
     expect(container.textContent).toContain('Vào nhanh bằng Chế độ Khách');
     expect(container.textContent).toContain('dự án độc lập do cộng đồng thực hiện');

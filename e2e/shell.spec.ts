@@ -39,24 +39,32 @@ test('game releases document visibility listeners on repeated exits', async ({ p
   await expect.poll(count).toBe(baseline);
 });
 
-test('minimal landing card stays centered and fits in a single screen', async ({ page }) => {
+test('simple split landing sheet fits in a single screen on desktop and mobile', async ({ page }) => {
   for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await page.setViewportSize({ width, height });
     await page.goto('/');
-    const dimensions = await page.evaluate(() => {
-      const card = document.querySelector<HTMLElement>('.landing-card');
+    const layout = await page.evaluate(() => {
+      const sheet = document.querySelector<HTMLElement>('.landing-sheet');
+      const brand = document.querySelector<HTMLElement>('.landing-sheet-brand');
+      const entry = document.querySelector<HTMLElement>('.landing-sheet-entry');
       const emblem = document.querySelector<HTMLElement>('.landing-emblem');
-      if (!card || !emblem) throw new Error('Missing landing elements');
-      const rect = card.getBoundingClientRect();
+      if (!sheet || !brand || !entry || !emblem) throw new Error('Missing landing elements');
+      const sheetRect = sheet.getBoundingClientRect();
+      const brandRect = brand.getBoundingClientRect();
+      const entryRect = entry.getBoundingClientRect();
       return {
-        cardCenterDelta: Math.abs((rect.left + rect.right) / 2 - innerWidth / 2),
+        centerDelta: Math.abs((sheetRect.left + sheetRect.right) / 2 - innerWidth / 2),
         overflowX: document.documentElement.scrollWidth > innerWidth,
         fitsHeight: document.documentElement.scrollHeight <= innerHeight,
+        sideBySide: entryRect.left >= brandRect.right - 2,
+        stacked: entryRect.top >= brandRect.bottom - 2,
       };
     });
-    expect(dimensions.overflowX).toBe(false);
-    expect(dimensions.fitsHeight).toBe(true);
-    expect(dimensions.cardCenterDelta).toBeLessThan(2);
+    expect(layout.overflowX).toBe(false);
+    expect(layout.fitsHeight).toBe(true);
+    expect(layout.centerDelta).toBeLessThan(2);
+    if (width >= 740) expect(layout.sideBySide).toBe(true);
+    else expect(layout.stacked).toBe(true);
   }
 });
 
