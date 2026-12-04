@@ -38,6 +38,7 @@ test('M06 rooms and transitions: stairs-only lobby, West labs, 4 East wings (A1-
   await page.getByRole('button', { name: 'Hướng dẫn' }).click();
   await page.getByRole('button', { name: 'Phòng Tin học (Nối 3–4)' }).click();
   await expect(page.locator('.room-banner')).toContainText('Phòng Tin học · Nối Dãy 3–4 (Tầng 2)');
+  await expect(page.locator('.interact-pill')).toContainText('Ra Hành lang');
   await page.keyboard.press('e');
   await expect(page.locator('.room-banner')).toContainText('Tầng 2 · Khối 11 (11A1–11A15)');
 

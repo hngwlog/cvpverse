@@ -2,8 +2,7 @@ import Phaser from 'phaser';
 import type { PlayerAppearance } from '../playerProfile';
 import { createCampusAtmosphere, createChibiPlayerTextures, type AtmosphereHandle } from './campusAtmosphere';
 import { createInteriorSignage, type InteriorSignageHandle } from './interiorSignage';
-import { moveWithCollision, normalize, type Vector } from './movement';
-import { createCollisionGrid } from './movement';
+import { createCollisionGrid, findPath, moveWithCollision, normalize, stepTowardTarget, type Vector } from './movement';
 import { destinations, imageSources, loadMap, mapSources } from './maps';
 import type { GameMap, MapLayer, MapObject } from './mapValidator.mjs';
 import {
@@ -47,6 +46,7 @@ type Callbacks = {
 
 export type GameHandle = {
   setInput: (vector: Vector) => void;
+  moveTo: (target: Vector) => void;
   setActive: (active: boolean) => void;
   triggerInteract: () => void;
   enterRoom: (targetMapId: string, targetSpawnName?: string, nextContext?: Partial<RoomContext>) => boolean;
@@ -74,7 +74,16 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
   let touch: Vector = { x: 0, y: 0 };
   const keys = new Set<string>();
   const movementKeys = new Set(['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd']);
-  const clearInput = () => { keys.clear(); touch = { x: 0, y: 0 }; };
+  let sceneHandle: {
+    reloadMap: (nextMap: GameMap, spawnName: string) => void;
+    sitOn: (seat: SeatPoint) => void;
+    standUp: () => void;
+    refreshInteraction: () => void;
+    refreshSignage: () => void;
+    moveTo: (target: Vector) => void;
+    clearPath: () => void;
+  } | null = null;
+  const clearInput = () => { keys.clear(); touch = { x: 0, y: 0 }; sceneHandle?.clearPath(); };
   const fail = (error: unknown) => {
     if (destroyed || failed) return;
     failed = true;
@@ -90,6 +99,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     fail(error);
     return {
       setInput() {},
+      moveTo() {},
       setActive() {},
       triggerInteract() {},
       enterRoom() { return false; },
@@ -109,13 +119,6 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
   let nearestPrompt: InteractionPrompt | null = null;
   let sittingSeat: SeatPoint | null = null;
   let standReturnPos: Vector | null = null;
-  let sceneHandle: {
-    reloadMap: (nextMap: GameMap, spawnName: string) => void;
-    sitOn: (seat: SeatPoint) => void;
-    standUp: () => void;
-    refreshInteraction: () => void;
-    refreshSignage: () => void;
-  } | null = null;
 
   function emitInteraction(next: ActiveInteraction | null) {
     const unchanged =
@@ -388,6 +391,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     private player: Phaser.GameObjects.Image | undefined;
     private playerShadow: Phaser.GameObjects.Image | undefined;
     private nameplate: Phaser.GameObjects.Text | undefined;
+    private moveMarker: Phaser.GameObjects.Graphics | undefined;
     private atmosphere: AtmosphereHandle | undefined;
     private signage: InteriorSignageHandle | undefined;
     private world = { x: 0, y: 0, width: map.width * 32, height: map.height * 32 };
@@ -397,9 +401,47 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     private markers: MapObject[] = [];
     private position: Vector = { x: 0, y: 0 };
     private direction: 'down' | 'up' | 'left' | 'right' = 'down';
+    private movePath: Vector[] = [];
+    private moveMarkerPos: Vector | null = null;
+    private stallMs = 0;
+    private pointerHeld = false;
+    private lastDragPathMs = 0;
     constructor() { super('Campus'); }
     create() {
       try { this.createWorld(); } catch (error) { fail(error); }
+    }
+    private clearMovePath() {
+      this.movePath = [];
+      this.moveMarkerPos = null;
+      this.stallMs = 0;
+      this.pointerHeld = false;
+      this.moveMarker?.clear();
+    }
+    private setMoveTarget(worldPoint: Vector) {
+      if (!active || destroyed || failed) return;
+      if (sittingSeat) {
+        sceneHandle?.standUp();
+      }
+      const computed = findPath(this.position, worldPoint, this.grid);
+      if (computed.length === 0) {
+        this.clearMovePath();
+        return;
+      }
+      this.movePath = computed;
+      this.moveMarkerPos = computed[computed.length - 1] ?? null;
+      this.stallMs = 0;
+    }
+    private drawMoveMarker(time: number) {
+      if (!this.moveMarker) return;
+      this.moveMarker.clear();
+      if (!this.moveMarkerPos) return;
+      const pulse = callbacks.reducedMotion ? 0 : Math.sin(time / 150) * 1.6;
+      const rx = 8.5 + pulse;
+      const ry = 5 + pulse * 0.6;
+      this.moveMarker.fillStyle(0xf5c451, 0.24);
+      this.moveMarker.fillEllipse(this.moveMarkerPos.x, this.moveMarkerPos.y - 3, rx * 2, ry * 2);
+      this.moveMarker.lineStyle(1.4, 0xf5c451, 0.92);
+      this.moveMarker.strokeEllipse(this.moveMarkerPos.x, this.moveMarkerPos.y - 3, rx * 2, ry * 2);
     }
     private updateLandmark(position: Vector) {
       const notifyLandmark = callbacks.onLandmark;
@@ -484,6 +526,8 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
       for (const object of getLayer(activeMap, 'Objects').objects ?? []) {
         if (object.gid) renderTile(object.gid, object.x, object.y, object.width, object.height, object.y, 1);
       }
+      this.moveMarker = typeof this.add.graphics === 'function' ? this.add.graphics().setDepth(-0.36) : undefined;
+      this.clearMovePath();
       this.playerShadow = this.add.image(this.position.x, this.position.y - 1, 'player-shadow').setOrigin(0.5, 0.5).setDepth(-0.35);
       this.player = this.add.image(this.position.x, this.position.y, `player-${this.direction}-0`).setOrigin(0.5, 1);
       if (callbacks.guestName && typeof this.add.text === 'function') {
@@ -514,11 +558,57 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
         .setBounds(padX ? -padX : 0, padY ? -padY : 0, this.world.width + padX * 2, this.world.height + padY * 2)
         .startFollow(this.player, true, cameraLerp, cameraLerp);
 
+      const inputPlugin = this.input as Phaser.Input.InputPlugin | undefined;
+      if (inputPlugin && typeof inputPlugin.on === 'function') {
+        const handlePointerTarget = (pointer: Phaser.Input.Pointer) => {
+          if (!active || destroyed || failed || !camera) return;
+          const domEvent = pointer.event as Event | undefined;
+          const canvas = (this.game as { canvas?: EventTarget } | undefined)?.canvas;
+          if (domEvent?.target && canvas && domEvent.target !== canvas) return;
+          if (typeof MouseEvent !== 'undefined' && domEvent instanceof MouseEvent && domEvent.button !== 0) return;
+          const worldPoint =
+            typeof camera.getWorldPoint === 'function'
+              ? camera.getWorldPoint(pointer.x, pointer.y)
+              : { x: pointer.worldX, y: pointer.worldY };
+          this.setMoveTarget({ x: worldPoint.x, y: worldPoint.y });
+        };
+        const onPointerDown = (pointer: Phaser.Input.Pointer) => {
+          this.pointerHeld = true;
+          this.lastDragPathMs = this.time?.now ?? 0;
+          handlePointerTarget(pointer);
+        };
+        const onPointerMove = (pointer: Phaser.Input.Pointer) => {
+          if (!this.pointerHeld || !pointer.isDown) return;
+          const now = this.time?.now ?? 0;
+          if (now - this.lastDragPathMs < 90) return;
+          this.lastDragPathMs = now;
+          handlePointerTarget(pointer);
+        };
+        const onPointerUp = () => {
+          this.pointerHeld = false;
+        };
+        inputPlugin.on('pointerdown', onPointerDown);
+        inputPlugin.on('pointermove', onPointerMove);
+        inputPlugin.on('pointerup', onPointerUp);
+        inputPlugin.on('pointerupoutside', onPointerUp);
+        inputPlugin.on('gameout', onPointerUp);
+        const eventsPlugin = this.events as { once?: (event: string, fn: () => void) => void } | undefined;
+        eventsPlugin?.once?.('shutdown', () => {
+          inputPlugin.off('pointerdown', onPointerDown);
+          inputPlugin.off('pointermove', onPointerMove);
+          inputPlugin.off('pointerup', onPointerUp);
+          inputPlugin.off('pointerupoutside', onPointerUp);
+          inputPlugin.off('gameout', onPointerUp);
+        });
+      }
+
       sceneHandle = {
         reloadMap: () => {
+          this.clearMovePath();
           this.scene.start('Preload');
         },
         sitOn: (seat: SeatPoint) => {
+          this.clearMovePath();
           sittingSeat = seat;
           standReturnPos = { ...this.position };
           this.position = { x: seat.x, y: seat.y };
@@ -549,6 +639,12 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
             dormFloor: currentDormFloor,
           });
         },
+        moveTo: (target: Vector) => {
+          this.setMoveTarget(target);
+        },
+        clearPath: () => {
+          this.clearMovePath();
+        },
       };
 
       if (!destroyed) {
@@ -569,23 +665,61 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     update(time: number, delta: number) {
       if (!active || !this.player) return;
       this.atmosphere?.update(time, delta);
+      const seconds = Math.min(delta, 250) / 1000;
       const keyboard = { x: Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft')), y: Number(keys.has('s') || keys.has('arrowdown')) - Number(keys.has('w') || keys.has('arrowup')) };
       const input = normalize({ x: keyboard.x + touch.x, y: keyboard.y + touch.y });
+      const hasManualInput = Boolean(input.x || input.y);
+      if (hasManualInput && (this.movePath.length > 0 || this.moveMarkerPos)) {
+        this.clearMovePath();
+      }
       if (sittingSeat) {
-        if (input.x || input.y) {
+        if (hasManualInput || this.movePath.length > 0) {
           sceneHandle?.standUp();
         } else {
           return;
         }
       }
-      if (input.x || input.y) {
+      let moving = false;
+      if (hasManualInput) {
         if (Math.abs(input.x) > Math.abs(input.y)) this.direction = input.x < 0 ? 'left' : 'right';
         else this.direction = input.y < 0 ? 'up' : 'down';
-        this.position = moveWithCollision(this.position, { x: input.x * 125, y: input.y * 125 }, Math.min(delta, 250) / 1000, this.grid);
+        this.position = moveWithCollision(this.position, { x: input.x * 125, y: input.y * 125 }, seconds, this.grid);
         this.updateLandmark(this.position);
         this.updateInteraction(this.position);
+        moving = true;
+      } else if (this.movePath.length > 0) {
+        const waypoint = this.movePath[0];
+        if (waypoint) {
+          const step = stepTowardTarget(this.position, waypoint, 125, seconds, this.grid);
+          const movedDist = Math.hypot(step.position.x - this.position.x, step.position.y - this.position.y);
+          if (step.direction.x || step.direction.y) {
+            if (Math.abs(step.direction.x) > Math.abs(step.direction.y)) this.direction = step.direction.x < 0 ? 'left' : 'right';
+            else this.direction = step.direction.y < 0 ? 'up' : 'down';
+          }
+          this.position = step.position;
+          this.updateLandmark(this.position);
+          this.updateInteraction(this.position);
+          moving = movedDist > 0.05;
+          if (step.arrived) {
+            this.movePath.shift();
+            this.stallMs = 0;
+            if (this.movePath.length === 0) {
+              this.moveMarkerPos = null;
+              this.moveMarker?.clear();
+            }
+          } else if (movedDist < 0.25) {
+            this.stallMs += delta;
+            if (this.stallMs > 200) {
+              this.clearMovePath();
+              moving = false;
+            }
+          } else {
+            this.stallMs = 0;
+          }
+        }
       }
-      const frame = input.x || input.y ? Math.floor(time / 130) % 4 : 0;
+      this.drawMoveMarker(time);
+      const frame = moving ? Math.floor(time / 130) % 4 : 0;
       this.playerShadow?.setPosition(this.position.x, this.position.y - 1);
       this.nameplate?.setPosition(this.position.x, this.position.y - 40);
       this.player.setPosition(this.position.x, this.position.y).setDepth(this.position.y).setTexture(`player-${this.direction}-${frame}`);
@@ -631,7 +765,14 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     throw error;
   }
   return {
-    setInput(vector) { touch = active ? normalize(vector) : { x: 0, y: 0 }; },
+    setInput(vector) {
+      touch = active ? normalize(vector) : { x: 0, y: 0 };
+      if (touch.x || touch.y) sceneHandle?.clearPath();
+    },
+    moveTo(target) {
+      if (!active || destroyed || failed) return;
+      sceneHandle?.moveTo(target);
+    },
     setActive(value) { active = value && !failed && !destroyed; if (!active) clearInput(); },
     triggerInteract,
     enterRoom,

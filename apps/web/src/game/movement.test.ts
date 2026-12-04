@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createCollisionGrid, isBodyOpen, moveWithCollision, normalize } from './movement';
+import { createCollisionGrid, findNearestOpenPosition, findPath, isBodyOpen, isLineWalkable, moveWithCollision, normalize, stepTowardTarget } from './movement';
 
 const bounds = { x: 0, y: 0, width: 200, height: 200 };
 describe('local movement', () => {
@@ -135,5 +135,53 @@ describe('real scenery approach and frame rate', () => {
       return Math.hypot(position.x - 300, position.y - 300);
     });
     for (const distance of distances) expect(distance).toBeCloseTo(125, 6);
+  });
+});
+
+describe('click-to-move pathfinding and steering', () => {
+  it('returns direct goal when line of sight is clear', () => {
+    const grid = createCollisionGrid({ x: 0, y: 0, width: 320, height: 320 }, []);
+    const path = findPath({ x: 40, y: 40 }, { x: 240, y: 200 }, grid);
+    expect(path).toEqual([{ x: 240, y: 200 }]);
+  });
+
+  it('routes around an obstacle wall through an opening with walkable segments', () => {
+    // Wall across x=128..144 from y=0..220; doorway gap below y=220..320
+    const grid = createCollisionGrid({ x: 0, y: 0, width: 320, height: 320 }, [{ x: 128, y: 0, width: 16, height: 220 }]);
+    const start = { x: 64, y: 80 };
+    const goal = { x: 224, y: 80 };
+    expect(isLineWalkable(start, goal, grid)).toBe(false);
+    const path = findPath(start, goal, grid);
+    expect(path.length).toBeGreaterThanOrEqual(2);
+    expect(path[path.length - 1]).toEqual(goal);
+    let prev = start;
+    for (const wp of path) {
+      expect(isLineWalkable(prev, wp, grid)).toBe(true);
+      prev = wp;
+    }
+  });
+
+  it('snaps clicks on solid obstacles to the nearest open walkable point', () => {
+    const grid = createCollisionGrid({ x: 0, y: 0, width: 320, height: 320 }, [{ x: 100, y: 100, width: 32, height: 32 }]);
+    const snapped = findNearestOpenPosition({ x: 116, y: 116 }, grid);
+    expect(snapped).not.toBeNull();
+    if (snapped) {
+      expect(isBodyOpen({ x: snapped.x - 8, y: snapped.y - 10, width: 16, height: 10 }, grid)).toBe(true);
+      expect(Math.hypot(snapped.x - 116, snapped.y - 116)).toBeLessThanOrEqual(40);
+    }
+  });
+
+  it('steps smoothly toward a target without overshooting and signals arrival', () => {
+    const grid = createCollisionGrid({ x: 0, y: 0, width: 320, height: 320 }, []);
+    let pos = { x: 40, y: 40 };
+    const target = { x: 100, y: 40 };
+    let arrived = false;
+    for (let i = 0; i < 40 && !arrived; i += 1) {
+      const step = stepTowardTarget(pos, target, 125, 1 / 60, grid);
+      pos = step.position;
+      arrived = step.arrived;
+    }
+    expect(arrived).toBe(true);
+    expect(Math.hypot(target.x - pos.x, target.y - pos.y)).toBeLessThanOrEqual(3);
   });
 });

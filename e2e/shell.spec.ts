@@ -127,6 +127,14 @@ test('game moves and remounts without duplicate canvases', async ({ page }) => {
   await page.keyboard.up('ArrowRight');
   const after = await canvas.screenshot();
   expect(before.equals(after)).toBe(false);
+  // Click-to-move: click directly on the canvas to walk without holding keyboard keys
+  const beforeClick = await canvas.screenshot();
+  if (box) {
+    await page.mouse.click(box.x + box.width * 0.34, box.y + box.height * 0.42);
+  }
+  await page.waitForTimeout(450);
+  const afterClick = await canvas.screenshot();
+  expect(beforeClick.equals(afterClick)).toBe(false);
   for (let i = 0; i < 2; i += 1) {
     await page.getByRole('button', { name: /Về trang chủ/ }).click();
     await expect(page.locator('canvas')).toHaveCount(0);

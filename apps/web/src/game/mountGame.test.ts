@@ -15,11 +15,23 @@ const mock = vi.hoisted(() => ({
   textPos: vi.fn(),
   sceneStart: vi.fn(),
   bgColor: vi.fn(),
+  inputHandlers: new Map<string, Set<(...args: unknown[]) => void>>(),
   failWorld: true,
 }));
 vi.mock('phaser', () => {
   class Scene {
     scene = { start: mock.sceneStart };
+    time = { now: 0 };
+    input = {
+      on: (event: string, fn: (...args: unknown[]) => void) => {
+        const set = mock.inputHandlers.get(event) ?? new Set();
+        set.add(fn);
+        mock.inputHandlers.set(event, set);
+      },
+      off: (event: string, fn: (...args: unknown[]) => void) => {
+        mock.inputHandlers.get(event)?.delete(fn);
+      },
+    };
     add = {
       graphics: () => {
         if (mock.failWorld) throw new Error('cannot create world');
@@ -52,7 +64,14 @@ vi.mock('phaser', () => {
         return label;
       },
     };
-    cameras = { main: { setZoom: vi.fn(), setBackgroundColor: mock.bgColor, setBounds: (...args: number[]) => { mock.bounds(...args); return { startFollow: mock.follow }; } } };
+    cameras = {
+      main: {
+        setZoom: vi.fn(),
+        setBackgroundColor: mock.bgColor,
+        getWorldPoint: (x: number, y: number) => ({ x, y }),
+        setBounds: (...args: number[]) => { mock.bounds(...args); return { startFollow: mock.follow }; },
+      },
+    };
   }
   class Game {
     scale = { resize: vi.fn() };
@@ -62,7 +81,7 @@ vi.mock('phaser', () => {
   return { default: { Scene, Game, AUTO: 0, Scale: { RESIZE: 0 } } };
 });
 
-afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); mock.failWorld = true; });
+afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); mock.inputHandlers.clear(); mock.failWorld = true; });
 
 function prepareObserver() {
   vi.stubGlobal('ResizeObserver', class {
@@ -293,6 +312,49 @@ describe('game scene lifecycle', () => {
     const returnedCampus = campus();
     returnedCampus.create();
     expect(mock.bounds).toHaveBeenLastCalledWith(0, 0, 3072, 2176);
+
+    handle.destroy();
+  });
+
+  it('moves toward clicked world coordinates and cancels click-to-move on keyboard input or blur', () => {
+    prepareObserver();
+    mock.failWorld = false;
+    const handle = mountGame(document.createElement('div'), { onReady: vi.fn(), onError: vi.fn() });
+    const scene = campus();
+    scene.create();
+    scene.update(16, 16);
+    const startPos = mock.position.mock.lastCall as [number, number];
+    expect(startPos).toEqual([620, 590]);
+
+    // Trigger pointerdown via Phaser input -> walk East toward (680, 590)
+    const downHandlers = [...(mock.inputHandlers.get('pointerdown') ?? [])];
+    expect(downHandlers.length).toBeGreaterThan(0);
+    // Right-click should be ignored
+    downHandlers.forEach(fn => fn({ x: 680, y: 590, worldX: 680, worldY: 590, isDown: true, event: new MouseEvent('mousedown', { button: 2 }) }));
+    scene.update(32, 100);
+    expect(mock.position.mock.lastCall).toEqual(startPos);
+
+    // Primary left-click moves player toward target
+    downHandlers.forEach(fn => fn({ x: 680, y: 590, worldX: 680, worldY: 590, isDown: true, event: new MouseEvent('mousedown', { button: 0 }) }));
+    scene.update(132, 100);
+    const midPos = mock.position.mock.lastCall as [number, number];
+    expect(midPos[0]).toBeGreaterThan(620);
+    expect(midPos[0]).toBeLessThanOrEqual(680);
+
+    // Pressing keyboard immediately overrides click-to-move
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
+    scene.update(232, 100);
+    const afterLeft = mock.position.mock.lastCall as [number, number];
+    expect(afterLeft[0]).toBeLessThan(midPos[0]);
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'a' }));
+
+    // Direct handle.moveTo reaches target and stops cleanly
+    handle.moveTo({ x: afterLeft[0] + 20, y: afterLeft[1] });
+    for (let t = 300; t <= 800; t += 50) scene.update(t, 50);
+    const settled = mock.position.mock.lastCall as [number, number];
+    expect(settled[0]).toBeGreaterThan(afterLeft[0] + 15);
+    scene.update(900, 100);
+    expect(mock.position.mock.lastCall).toEqual(settled);
 
     handle.destroy();
   });

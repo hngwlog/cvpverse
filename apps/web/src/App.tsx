@@ -416,13 +416,13 @@ export function App() {
           </nav>
         </GameViewport>
         <p className="game-disclosure">{activeRoom.genericLabel}</p>
-        <p id="game-instructions" className="game-instructions">WASD / mũi tên · Phím E để tương tác</p>
+        <p id="game-instructions" className="game-instructions">WASD / mũi tên / Click chuột · Phím E để tương tác</p>
         {fullscreenError && <p className="fullscreen-note" role="status">Trình duyệt không hỗ trợ toàn màn hình; bạn vẫn có thể chơi trong cửa sổ.</p>}
         {gamePanel && <div className="game-panel-backdrop"><div className="game-panel" ref={gamePanelRef} role="dialog" aria-modal="true" aria-labelledby="game-panel-title">
           <button className="close" type="button" onClick={() => setGamePanel(null)} aria-label="Đóng">×</button>
           {gamePanel === 'help' ? <>
             <h2 id="game-panel-title">Cùng dạo bước</h2>
-            <p>Dùng <strong>WASD / phím mũi tên</strong> để di chuyển, bấm <strong>E</strong> (hoặc chạm nút tương tác) khi đứng gần cửa phòng hoặc ghế ngồi.</p>
+            <p>Dùng <strong>WASD / phím mũi tên</strong> hoặc <strong>click chuột trực tiếp trên bản đồ</strong> để di chuyển, bấm <strong>E</strong> (hoặc chạm nút tương tác) khi đứng gần cửa phòng hoặc ghế ngồi.</p>
             {campusPreview ? <>
               <div className="quick-rooms" aria-label="Đi nhanh tới không gian trong nhà">
                 <span className="quick-rooms-label">Không gian trong nhà (mô phỏng):</span>
