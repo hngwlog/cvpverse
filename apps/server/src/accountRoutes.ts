@@ -28,6 +28,8 @@ interface Session {
   expiresAt: number;
 }
 
+type ValidatedSession = Pick<Session, 'userId' | 'credentials'>;
+
 function readCookie(request: Request, name: string): string | undefined {
   const prefix = `${name}=`;
   for (const part of request.headers.cookie?.split(';') ?? []) {
@@ -86,19 +88,22 @@ export function registerAccountRoutes(
     }
   }
 
-  async function readSession(request: Request): Promise<Session | null> {
+  async function readSession(request: Request): Promise<ValidatedSession | null> {
     const token = readCookie(request, sessionCookie);
     if (!token) return null;
     const session = sessions.get(token);
     if (session && session.expiresAt > Date.now()) {
-      if (await validateSession(session) && sessions.get(token) === session) return session;
+      const credentials = await validateSession(session);
+      if (credentials && sessions.get(token) === session) {
+        return { userId: session.userId, credentials };
+      }
     }
 
     sessions.delete(token);
     return null;
   }
 
-  async function validateSession(session: Session): Promise<boolean> {
+  async function validateSession(session: Session): Promise<Credentials | null> {
     if (session.credentials.expiresAt <= Date.now() + REFRESH_SKEW_MS) {
       // Supabase rotates refresh tokens. Concurrent calls must share a single refresh.
       session.refresh ??= auth.refresh(session.credentials.refreshToken)
@@ -107,12 +112,13 @@ export function registerAccountRoutes(
           return credentials;
         })
         .finally(() => { delete session.refresh; });
-      if (!await session.refresh || session.credentials.expiresAt <= Date.now()) return false;
+      if (!await session.refresh || session.credentials.expiresAt <= Date.now()) return null;
     }
-    return await auth.getUserId(session.credentials.accessToken) === session.userId;
+    const credentials = session.credentials;
+    return await auth.getUserId(credentials.accessToken) === session.userId ? credentials : null;
   }
 
-  async function requireProfileSession(request: Request, response: Response): Promise<Session | null> {
+  async function requireProfileSession(request: Request, response: Response): Promise<ValidatedSession | null> {
     const session = await readSession(request);
     if (!session) {
       response.status(401).json({ error: 'Vui lòng đăng nhập lại để tiếp tục.' });
