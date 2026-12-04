@@ -269,3 +269,8 @@
 .setup-form .button{min-height:46px;border-radius:10px}
 @media(max-width:720px){.dialog.dialog-setup{padding:1.25rem}.setup-grid{grid-template-columns:1fr;gap:1rem}.setup-preview-col{grid-template-columns:110px 1fr;align-items:center}.setup-avatar-stage{min-height:110px;padding:.5rem}.setup-row-2{grid-template-columns:1fr}}
 @media(max-width:800px){.header-actions{margin-left:auto}.actions{gap:.85rem}}
+
+.setup-card-options{display:grid;gap:.5rem;min-width:0}
+.setup-card-consent{display:flex;align-items:center;gap:.45rem;min-height:44px;font-size:.85rem}
+.setup-card-options .button{white-space:normal;min-height:44px}
+.setup-card-options .setup-id-name{white-space:normal;overflow-wrap:anywhere}

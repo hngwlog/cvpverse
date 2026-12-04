@@ -16,6 +16,7 @@ import { CampusOverview } from './CampusOverview';
 import { GameViewport, type GameViewportHandle } from './GameViewport';
 import { getRoomDefinition, type RoomDefinition } from './game/rooms';
 import { ChibiPreview, PlayerSetupModal } from './PlayerSetupModal';
+import { readOrCreateCardId } from './communityCard';
 import {
   formatClassCohort,
   formatShortClassTag,
@@ -114,6 +115,7 @@ export function App() {
   const activeMap = requestedMap === 'demo' || requestedMap === 'campus-asset-test' ? requestedMap : 'campus-cvp';
   const campusPreview = activeMap === 'campus-cvp';
   const [guestProfile, setGuestProfile] = useState<GuestProfile>(() => readStoredGuestProfile());
+  const [cardId, setCardId] = useState<string>();
   const [guestEntered, setGuestEntered] = useState(() => Boolean(readStoredGuestProfile().displayName));
   const [draftName, setDraftName] = useState('');
   const [draftCohort, setDraftCohort] = useState('');
@@ -180,7 +182,7 @@ export function App() {
   useEffect(() => {
     if (!dialog) return;
     const node = dialogRef.current;
-    node?.querySelector<HTMLInputElement>('input')?.focus();
+    node?.querySelector<HTMLInputElement>('form input')?.focus();
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') { setDialog(null); return; }
       if (event.key !== 'Tab' || !node) return;
@@ -236,6 +238,7 @@ export function App() {
     setDraftClassName(guestProfile.className);
     setDraftRole(guestProfile.role);
     setDraftAppearance(guestProfile.appearance);
+    if (!cardId) setCardId(readOrCreateCardId());
     setDialog('guest');
   }
 
@@ -517,6 +520,7 @@ export function App() {
     {dialog && (
       <PlayerSetupModal
         mode={dialog}
+        cardId={cardId}
         dialogRef={dialogRef}
         authConfig={authConfig}
         displayName={draftName}

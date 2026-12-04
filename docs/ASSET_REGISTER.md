@@ -94,3 +94,8 @@ M05.3 Visual Overhaul (03/12/2026) · Toàn bộ 20 sheet PNG dùng trong `campu
 - `cvp-palm.png` (48×64 RGBA, 1 frame, neo trái dưới — cây cọ cảnh quan đặt thành hàng dọc mép đường nội bộ trước mặt tiền): `e00def974577329e6c42d01622da25d368a4844f6193c847f8df4f79cc541b3e`
 
 M05.3 · `campus-frontage.png` và `academic-depth.png` là pixel art gốc vẽ cho CVPverse bằng Python/Pillow. Atlas mặt tiền 384×96 RGBA có bốn khung 96×96 cho cổng, hai nửa hiệu bộ và nhịp nối sảnh–hội trường. Atlas nhà học 192×128 RGBA có ba khung 64×128 theo phối cảnh 3/4. Neo đất góc dưới trái. Tham chiếu [hồ sơ kiến trúc](https://vienkientruc.vn/truong-thpt-chuyen-vinh-phuc-tp-vinh-yen/) và [phối cảnh sảnh chính](https://vienkientruc.vn/wp-content/uploads/2022/06/image012-1.jpg) để vẽ nét quy mô trò chơi. Hiện trạng và chi tiết hình học chưa xác minh. SHA-256 mặt tiền: `76bfe65303a3dd4d72377c7ffc5e3eef0c67dad6d40826cdb41f5fd8489eff4b`; nhà học: `85258a7e840234ad754e231d53ba35467a64ae93ebf05eba303c3224e415952c`.
+
+## M08 — Thẻ cộng đồng
+
+- Thẻ PNG là thiết kế gốc của CVPverse, dựng nội bộ bằng Canvas 2D từ bố cục xem trước và sprite chibi gốc M07; không có ảnh, phông tải từ xa hay tài sản bên thứ ba mới (không phát sinh giấy phép bên thứ ba).
+- Không dùng mẫu thẻ, dấu, biểu trưng, mã vạch hoặc QR của trường. Chưa có tài liệu thẻ được phê duyệt; không tuyên bố độ xác thực. Đồng phục mẫu M07 vẫn là tài sản hư cấu, chưa xác minh. Xem [QA M08](./qa/M08.md).

@@ -132,7 +132,14 @@ describe('giao diện khách', () => {
       hairStyle?.dispatchEvent(new Event('change', { bubbles: true }));
       hairBtn?.click();
     });
-    expect(container.querySelector('.setup-id-card')?.textContent).toContain('K28 · Chuyên Tin');
+    const card = container.querySelector('.setup-id-card');
+    expect(card?.textContent).not.toContain('Chuyên Tin');
+    const consent = container.querySelector<HTMLInputElement>('.setup-card-consent input');
+    expect(consent?.checked).toBe(false);
+    await act(async () => consent?.click());
+    expect(card?.textContent).toContain('K28 · Chuyên Tin');
+    await act(async () => consent?.click());
+    expect(card?.textContent).not.toContain('Chuyên Tin');
     await act(async () => container.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
     expect(container.textContent).toContain('Khách: An');
     expect(container.textContent).toContain('K28 · Tin');

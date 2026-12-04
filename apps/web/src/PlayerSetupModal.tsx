@@ -1,5 +1,6 @@
 import type { AuthConfigResponse } from '@cvpverse/shared';
-import type { FormEvent, RefObject } from 'react';
+import { useState, type FormEvent, type RefObject } from 'react';
+import { CARD_NOTICE, CARD_TITLE, cardAlias, cardClassCohort, downloadCommunityCard } from './communityCard';
 import {
   ACCENT_SWATCHES,
   AVATAR_ASSET_MANIFEST,
@@ -42,6 +43,7 @@ const AVATAR_SELECTS = [
 
 interface PlayerSetupModalProps {
   mode: 'guest' | 'gmail';
+  cardId?: string;
   dialogRef: RefObject<HTMLDivElement | null>;
   authConfig: AuthConfigResponse;
   displayName: string;
@@ -64,6 +66,7 @@ interface PlayerSetupModalProps {
 
 export function PlayerSetupModal({
   mode,
+  cardId,
   dialogRef,
   authConfig,
   displayName,
@@ -84,9 +87,24 @@ export function PlayerSetupModal({
   onSubmit,
 }: PlayerSetupModalProps) {
   const isGmail = mode === 'gmail';
-  const combinedCohort = formatClassCohort(cohort, className);
+  const [includeClass, setIncludeClass] = useState(false);
+  const [exportStatus, setExportStatus] = useState<'idle' | 'busy' | 'error'>('idle');
+  const alias = cardAlias(displayName);
+  const guestAlias = alias ?? 'Người bạn';
+  const availableClass = cardClassCohort(cohort, className);
+  const sharedClass = includeClass ? availableClass : '';
   const titleId = isGmail ? 'gmail-dialog-title' : 'dialog-title';
   const descId = isGmail ? 'gmail-dialog-desc' : 'dialog-description';
+
+  async function exportCard(gameId: string) {
+    setExportStatus('busy');
+    try {
+      await downloadCommunityCard({ alias: guestAlias, gameId, classCohort: sharedClass, appearance });
+      setExportStatus('idle');
+    } catch {
+      setExportStatus('error');
+    }
+  }
 
   return (
     <div className="dialog-backdrop">
@@ -117,16 +135,25 @@ export function PlayerSetupModal({
             <div className="setup-avatar-stage">
               <ChibiPreview appearance={appearance} size={118} />
             </div>
-            <div className="setup-id-card">
-              <span className="setup-id-banner">THẺ CỘNG ĐỒNG CVPVERSE</span>
-              <strong className="setup-id-name">{displayName.trim() || (isGmail ? 'Thành viên CVP' : 'Người bạn')}</strong>
-              <span className="setup-id-meta">
-                {combinedCohort || 'Chưa chọn khóa · lớp'}
-              </span>
-              <span className="setup-id-role">
-                {roleLabel(role)} · {isGmail ? 'Gmail' : 'Khách'}
-              </span>
-            </div>
+            {isGmail ? (
+              <div className="setup-id-card">
+                <span className="setup-id-banner">{CARD_TITLE}</span>
+                <strong className="setup-id-name">{alias ?? 'Thành viên CVP'}</strong>
+                <span className="setup-id-meta">{formatClassCohort(cohort, className) || 'Chưa chọn khóa · lớp'}</span>
+                <span className="setup-id-role">{roleLabel(role)} · Gmail</span>
+                <span className="setup-id-meta">{CARD_NOTICE}</span>
+              </div>
+            ) : (
+              <div className="setup-card-options">
+                <div className="setup-id-card" role="group" aria-label="Xem trước nội dung PNG">
+                  <span className="setup-id-banner">{CARD_TITLE}</span>
+                  <strong className="setup-id-name">{guestAlias}</strong>
+                  {cardId && <span className="setup-id-meta">Mã trò chơi: {cardId}</span>}
+                  {sharedClass && <span className="setup-id-meta">Tự khai: {sharedClass}</span>}
+                  <span className="setup-id-meta">{CARD_NOTICE}</span>
+                </div>
+              </div>
+            )}
           </aside>
 
           <form className="setup-form" onSubmit={onSubmit}>
@@ -173,7 +200,7 @@ export function PlayerSetupModal({
                 <select
                   id={isGmail ? 'gmail-cohort' : 'guest-cohort'}
                   value={cohort}
-                  onChange={e => onCohortChange(e.target.value)}
+                  onChange={e => { setIncludeClass(false); onCohortChange(e.target.value); }}
                 >
                   {CVP_COHORTS.map(item => (
                     <option key={item.value || 'none'} value={item.value}>{item.label}</option>
@@ -186,7 +213,7 @@ export function PlayerSetupModal({
                 <select
                   id={isGmail ? 'gmail-class' : 'guest-class'}
                   value={className}
-                  onChange={e => onClassNameChange(e.target.value)}
+                  onChange={e => { setIncludeClass(false); onClassNameChange(e.target.value); }}
                 >
                   {CVP_CLASSES.map(item => (
                     <option key={item.value || 'none'} value={item.value}>{item.label}</option>
@@ -194,6 +221,34 @@ export function PlayerSetupModal({
                 </select>
               </div>
             </div>
+
+            {!isGmail && (
+              <div className="setup-card-options" role="group" aria-label="Tùy chọn tải thẻ cộng đồng">
+                <label className="setup-card-consent">
+                  <input
+                    type="checkbox"
+                    checked={includeClass}
+                    disabled={!availableClass}
+                    onChange={event => setIncludeClass(event.target.checked)}
+                  />
+                  Hiện lớp và khóa trên thẻ
+                </label>
+                {displayName.trim() && !alias && (
+                  <p className="form-hint">Thẻ dùng tên “Người bạn” nếu biệt danh không hợp lệ. Chỉ dùng chữ cái, dấu cách, dấu nháy hoặc gạch nối.</p>
+                )}
+                <button
+                  type="button"
+                  className="button button-small button-outline"
+                  disabled={!cardId || exportStatus === 'busy'}
+                  onClick={() => { if (cardId) void exportCard(cardId); }}
+                >
+                  {exportStatus === 'busy' ? 'Đang tạo PNG…' : 'Tải thẻ PNG'}
+                </button>
+                {(!cardId || exportStatus === 'error') && (
+                  <p className="form-error" role="alert">Không thể tạo PNG. Bạn vẫn có thể tiếp tục chơi.</p>
+                )}
+              </div>
+            )}
 
             <div className="setup-field">
               <span className="setup-group-label">Vai trò</span>
