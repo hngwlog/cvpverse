@@ -24,8 +24,23 @@ import {
   type SeatPoint,
 } from './rooms';
 
+import {
+  createVehicleTextures,
+  extractVehicles,
+  findNearestParkedVehicle,
+  findSafeDismountPosition,
+  getVehicleSpec,
+  isDrivableMap,
+  stepVehicleDrive,
+  vehicleTextureKey,
+  type ActiveVehicleState,
+  type ParkedVehicle,
+  type VehicleSpec,
+  type VehicleVariantId,
+} from './vehicles';
+
 export type ActiveInteraction = {
-  kind: 'portal' | 'seat' | 'stand';
+  kind: 'portal' | 'seat' | 'stand' | 'vehicle';
   id: string;
   actionLabel: string;
 };
@@ -40,6 +55,7 @@ type Callbacks = {
   onLandmark?: (name: string | null) => void;
   onRoomChange?: (room: RoomDefinition, context: RoomContext) => void;
   onInteractionChange?: (interaction: ActiveInteraction | null) => void;
+  onVehicleChange?: (vehicle: ActiveVehicleState | null) => void;
   onNotice?: (message: string | null) => void;
   onStairsOpen?: (room: RoomDefinition, context: RoomContext) => void;
 };
@@ -49,6 +65,8 @@ export type GameHandle = {
   moveTo: (target: Vector) => void;
   setActive: (active: boolean) => void;
   triggerInteract: () => void;
+  dismountVehicle: () => void;
+  mountVehicle: (id: VehicleVariantId) => void;
   enterRoom: (targetMapId: string, targetSpawnName?: string, nextContext?: Partial<RoomContext>) => boolean;
   setFloor: (floor: FloorNumber) => void;
   setDormFloor: (dormFloor: DormFloorNumber) => void;
@@ -78,12 +96,22 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     reloadMap: (nextMap: GameMap, spawnName: string) => void;
     sitOn: (seat: SeatPoint) => void;
     standUp: () => void;
+    mountParked: (vehicle: ParkedVehicle) => void;
+    mountById: (id: VehicleVariantId) => void;
+    dismount: () => void;
+    parkActiveOnCurrentMap: () => void;
     refreshInteraction: () => void;
     refreshSignage: () => void;
     moveTo: (target: Vector) => void;
     clearPath: () => void;
   } | null = null;
-  const clearInput = () => { keys.clear(); touch = { x: 0, y: 0 }; sceneHandle?.clearPath(); };
+  let vehicleVelocity: Vector = { x: 0, y: 0 };
+  const clearInput = () => {
+    keys.clear();
+    touch = { x: 0, y: 0 };
+    vehicleVelocity = { x: 0, y: 0 };
+    sceneHandle?.clearPath();
+  };
   const fail = (error: unknown) => {
     if (destroyed || failed) return;
     failed = true;
@@ -102,6 +130,8 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
       moveTo() {},
       setActive() {},
       triggerInteract() {},
+      dismountVehicle() {},
+      mountVehicle() {},
       enterRoom() { return false; },
       setFloor() {},
       setDormFloor() {},
@@ -117,8 +147,21 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
   let currentDoorId: string | undefined;
   let activeInteraction: ActiveInteraction | null = null;
   let nearestPrompt: InteractionPrompt | null = null;
+  let nearestVehicle: ParkedVehicle | null = null;
   let sittingSeat: SeatPoint | null = null;
   let standReturnPos: Vector | null = null;
+  let activeVehicle: VehicleSpec | null = null;
+  let lastEmittedVehicle: ActiveVehicleState | null = null;
+  const parkedByMap = new Map<string, ParkedVehicle[]>();
+
+  function emitVehicle(next: ActiveVehicleState | null) {
+    const unchanged =
+      lastEmittedVehicle?.id === next?.id &&
+      lastEmittedVehicle?.speedKmh === next?.speedKmh;
+    if (unchanged) return;
+    lastEmittedVehicle = next;
+    callbacks.onVehicleChange?.(next);
+  }
 
   function emitInteraction(next: ActiveInteraction | null) {
     const unchanged =
@@ -166,7 +209,15 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     }
     if (resolution.destinationMap === 'room-library') currentFloor = 2;
     if (resolution.destinationMap === 'room-lobby') currentFloor = 1;
-    callbacks.onNotice?.(null);
+    let parkNotice: string | null = null;
+    if (activeVehicle && !isDrivableMap(resolution.destinationMap)) {
+      sceneHandle?.parkActiveOnCurrentMap();
+      activeVehicle = null;
+      vehicleVelocity = { x: 0, y: 0 };
+      emitVehicle(null);
+      parkNotice = 'Đã đỗ xe gọn gàng trước khi vào tòa nhà.';
+    }
+    callbacks.onNotice?.(parkNotice);
     currentMapId = resolution.destinationMap;
     currentSpawnName = resolution.destinationSpawn;
     currentRoom = resolution.room;
@@ -174,6 +225,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     sittingSeat = null;
     standReturnPos = null;
     nearestPrompt = null;
+    nearestVehicle = null;
     emitInteraction(null);
     clearInput();
     callbacks.onLandmark?.(null);
@@ -236,8 +288,14 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
       sceneHandle?.standUp();
       return;
     }
-    if (!nearestPrompt) return;
+    if (!nearestPrompt) {
+      if (!activeVehicle && nearestVehicle) {
+        sceneHandle?.mountParked(nearestVehicle);
+      }
+      return;
+    }
     if (nearestPrompt.kind === 'seat') {
+      if (activeVehicle) return;
       sceneHandle?.sitOn({ name: nearestPrompt.id, x: nearestPrompt.x, y: nearestPrompt.y });
       return;
     }
@@ -334,6 +392,11 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
       triggerInteract();
       return;
     }
+    if (key === 'f' && !event.repeat && activeVehicle) {
+      event.preventDefault();
+      sceneHandle?.dismount();
+      return;
+    }
     if (!movementKeys.has(key)) return;
     event.preventDefault();
     keys.add(key);
@@ -384,6 +447,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
         // Original procedural chibi placeholder character, intentionally replaceable by M07 sprites.
         createChibiPlayerTextures(this, callbacks.playerAppearance);
       }
+      createVehicleTextures(this, callbacks.playerAppearance);
       this.scene.start('Campus');
     }
   }
@@ -399,6 +463,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     private portals: PortalMetadata[] = [];
     private seats: SeatPoint[] = [];
     private markers: MapObject[] = [];
+    private parkedSprites: Phaser.GameObjects.Image[] = [];
     private position: Vector = { x: 0, y: 0 };
     private direction: 'down' | 'up' | 'left' | 'right' = 'down';
     private movePath: Vector[] = [];
@@ -409,6 +474,46 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     constructor() { super('Campus'); }
     create() {
       try { this.createWorld(); } catch (error) { fail(error); }
+    }
+    private currentParkedVehicles(): ParkedVehicle[] {
+      return parkedByMap.get(currentMapId) ?? [];
+    }
+    private syncParkedVehicleSprites() {
+      for (const sprite of this.parkedSprites) {
+        const s = sprite as { destroy?: () => void };
+        if (typeof s.destroy === 'function') s.destroy();
+      }
+      this.parkedSprites = [];
+      for (const vehicle of this.currentParkedVehicles()) {
+        const sprite = this.add
+          .image(vehicle.x, vehicle.y, vehicleTextureKey(vehicle.id, false, vehicle.direction))
+          .setOrigin(0.5, 0.85)
+          .setDepth(vehicle.y);
+        this.parkedSprites.push(sprite);
+      }
+    }
+    private applyPlayerVisual(frame: number) {
+      if (!this.player) return;
+      const shadow = this.playerShadow as (Phaser.GameObjects.Image & { setVisible?: (v: boolean) => void }) | undefined;
+      if (activeVehicle) {
+        if (typeof shadow?.setVisible === 'function') shadow.setVisible(false);
+        const plateOffset = activeVehicle.kind === 'car' ? 42 : 44;
+        this.nameplate?.setPosition(this.position.x, this.position.y - plateOffset);
+        this.player
+          .setOrigin(0.5, 0.85)
+          .setPosition(this.position.x, this.position.y)
+          .setDepth(this.position.y)
+          .setTexture(vehicleTextureKey(activeVehicle.id, true, this.direction));
+      } else {
+        if (typeof shadow?.setVisible === 'function') shadow.setVisible(true);
+        this.playerShadow?.setPosition(this.position.x, this.position.y - 1);
+        this.nameplate?.setPosition(this.position.x, this.position.y - 40);
+        this.player
+          .setOrigin(0.5, 1)
+          .setPosition(this.position.x, this.position.y)
+          .setDepth(this.position.y)
+          .setTexture(`player-${this.direction}-${frame}`);
+      }
     }
     private clearMovePath() {
       this.movePath = [];
@@ -456,7 +561,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
       let nearest: string | null = null;
       let distanceSquared = 80 ** 2;
       for (const marker of this.markers) {
-        if (marker.name.startsWith('seat-')) continue;
+        if (marker.name.startsWith('seat-') || marker.name.startsWith('vehicle-')) continue;
         const candidate = (position.x - marker.x) ** 2 + (position.y - marker.y) ** 2;
         if (candidate < distanceSquared) {
           distanceSquared = candidate;
@@ -471,19 +576,42 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     private updateInteraction(position: Vector) {
       if (sittingSeat) {
         nearestPrompt = null;
+        nearestVehicle = null;
         emitInteraction({ kind: 'stand', id: sittingSeat.name, actionLabel: 'Đứng dậy' });
         return;
       }
-      nearestPrompt = findNearestInteraction(position, this.portals, this.seats, currentFloor, 22, 30, currentDormFloor);
-      if (!nearestPrompt) {
-        emitInteraction(null);
-      } else {
+      nearestPrompt = findNearestInteraction(
+        position,
+        this.portals,
+        activeVehicle ? [] : this.seats,
+        currentFloor,
+        activeVehicle ? 28 : 22,
+        30,
+        currentDormFloor,
+      );
+      if (nearestPrompt) {
+        nearestVehicle = null;
         emitInteraction({
           kind: nearestPrompt.kind,
           id: nearestPrompt.id,
           actionLabel: nearestPrompt.actionLabel,
         });
+        return;
       }
+      if (!activeVehicle) {
+        nearestVehicle = findNearestParkedVehicle(position, this.currentParkedVehicles(), 48);
+        if (nearestVehicle) {
+          emitInteraction({
+            kind: 'vehicle',
+            id: nearestVehicle.id,
+            actionLabel: `Lái ${nearestVehicle.spec.label}`,
+          });
+          return;
+        }
+      } else {
+        nearestVehicle = null;
+      }
+      emitInteraction(null);
     }
     private createWorld() {
       const activeMap = map;
@@ -493,6 +621,12 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
       const interactionObjects = getLayer(activeMap, 'Interactions').objects ?? [];
       this.seats = extractSeats(interactionObjects);
       this.markers = interactionObjects;
+      if (!parkedByMap.has(currentMapId)) {
+        const mapVehicles = extractVehicles(interactionObjects);
+        if (mapVehicles.length > 0) {
+          parkedByMap.set(currentMapId, mapVehicles);
+        }
+      }
       previousLandmark = null;
 
       const spawns = getLayer(activeMap, 'Spawns').objects ?? [];
@@ -528,6 +662,8 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
       }
       this.moveMarker = typeof this.add.graphics === 'function' ? this.add.graphics().setDepth(-0.36) : undefined;
       this.clearMovePath();
+      this.parkedSprites = [];
+      this.syncParkedVehicleSprites();
       this.playerShadow = this.add.image(this.position.x, this.position.y - 1, 'player-shadow').setOrigin(0.5, 0.5).setDepth(-0.35);
       this.player = this.add.image(this.position.x, this.position.y, `player-${this.direction}-0`).setOrigin(0.5, 1);
       if (callbacks.guestName && typeof this.add.text === 'function') {
@@ -543,6 +679,9 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
             resolution: 3,
           }).setOrigin(0.5, 1).setDepth(this.world.height + 4);
         }
+      }
+      if (activeVehicle) {
+        this.applyPlayerVisual(0);
       }
       const cameraLerp = callbacks.reducedMotion ? 1 : 0.12;
       camera = this.cameras.main;
@@ -623,10 +762,90 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
           if (standReturnPos) this.position = { ...standReturnPos };
           sittingSeat = null;
           standReturnPos = null;
-          this.playerShadow?.setPosition(this.position.x, this.position.y - 1);
-          this.nameplate?.setPosition(this.position.x, this.position.y - 40);
-          this.player?.setPosition(this.position.x, this.position.y).setDepth(this.position.y).setTexture('player-down-0');
+          this.applyPlayerVisual(0);
           this.updateInteraction(this.position);
+        },
+        mountParked: (vehicle: ParkedVehicle) => {
+          if (activeVehicle || !isDrivableMap(currentMapId)) return;
+          this.clearMovePath();
+          const list = this.currentParkedVehicles().filter(item => item !== vehicle);
+          parkedByMap.set(currentMapId, list);
+          activeVehicle = vehicle.spec;
+          vehicleVelocity = { x: 0, y: 0 };
+          this.position = { x: vehicle.x, y: vehicle.y };
+          this.direction = vehicle.direction;
+          this.syncParkedVehicleSprites();
+          this.applyPlayerVisual(0);
+          emitVehicle({
+            id: vehicle.spec.id,
+            kind: vehicle.spec.kind,
+            label: vehicle.spec.label,
+            shortLabel: vehicle.spec.shortLabel,
+            speedKmh: 0,
+          });
+          callbacks.onNotice?.(null);
+          this.updateInteraction(this.position);
+        },
+        mountById: (id: VehicleVariantId) => {
+          if (!isDrivableMap(currentMapId)) return;
+          const spec = getVehicleSpec(id);
+          if (!spec) return;
+          if (activeVehicle) {
+            sceneHandle?.dismount();
+          }
+          const existing = this.currentParkedVehicles().find(item => item.id === id);
+          if (existing) {
+            sceneHandle?.mountParked(existing);
+            return;
+          }
+          this.clearMovePath();
+          activeVehicle = spec;
+          vehicleVelocity = { x: 0, y: 0 };
+          this.applyPlayerVisual(0);
+          emitVehicle({
+            id: spec.id,
+            kind: spec.kind,
+            label: spec.label,
+            shortLabel: spec.shortLabel,
+            speedKmh: 0,
+          });
+          callbacks.onNotice?.(null);
+          this.updateInteraction(this.position);
+        },
+        dismount: () => {
+          if (!activeVehicle) return;
+          this.clearMovePath();
+          const parked: ParkedVehicle = {
+            id: activeVehicle.id,
+            spec: activeVehicle,
+            x: this.position.x,
+            y: this.position.y,
+            direction: this.direction,
+          };
+          const list = this.currentParkedVehicles().filter(item => item.id !== parked.id);
+          list.push(parked);
+          parkedByMap.set(currentMapId, list);
+          this.position = findSafeDismountPosition(this.position, this.direction, this.grid);
+          activeVehicle = null;
+          vehicleVelocity = { x: 0, y: 0 };
+          this.syncParkedVehicleSprites();
+          this.applyPlayerVisual(0);
+          emitVehicle(null);
+          this.updateLandmark(this.position);
+          this.updateInteraction(this.position);
+        },
+        parkActiveOnCurrentMap: () => {
+          if (!activeVehicle || !isDrivableMap(currentMapId)) return;
+          const parked: ParkedVehicle = {
+            id: activeVehicle.id,
+            spec: activeVehicle,
+            x: this.position.x,
+            y: this.position.y,
+            direction: this.direction,
+          };
+          const list = this.currentParkedVehicles().filter(item => item.id !== parked.id);
+          list.push(parked);
+          parkedByMap.set(currentMapId, list);
         },
         refreshInteraction: () => {
           this.updateInteraction(this.position);
@@ -680,7 +899,60 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
         }
       }
       let moving = false;
-      if (hasManualInput) {
+      if (activeVehicle) {
+        let driveInput: Vector = { x: 0, y: 0 };
+        if (hasManualInput) {
+          driveInput = input;
+        } else if (this.movePath.length > 0) {
+          const waypoint = this.movePath[0];
+          if (waypoint) {
+            const dx = waypoint.x - this.position.x;
+            const dy = waypoint.y - this.position.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist <= 10) {
+              this.movePath.shift();
+              this.stallMs = 0;
+              if (this.movePath.length === 0) {
+                this.moveMarkerPos = null;
+                this.moveMarker?.clear();
+              }
+            } else {
+              driveInput = { x: dx / dist, y: dy / dist };
+            }
+          }
+        }
+        const drive = stepVehicleDrive(this.position, vehicleVelocity, driveInput, seconds, activeVehicle, this.grid);
+        const movedDist = Math.hypot(drive.position.x - this.position.x, drive.position.y - this.position.y);
+        vehicleVelocity = drive.velocity;
+        if (driveInput.x || driveInput.y) {
+          if (Math.abs(driveInput.x) > Math.abs(driveInput.y)) this.direction = driveInput.x < 0 ? 'left' : 'right';
+          else this.direction = driveInput.y < 0 ? 'up' : 'down';
+        }
+        this.position = drive.position;
+        moving = drive.moving;
+        if (!hasManualInput && this.movePath.length > 0) {
+          if (movedDist < 0.25) {
+            this.stallMs += delta;
+            if (this.stallMs > 260) {
+              this.clearMovePath();
+              vehicleVelocity = { x: 0, y: 0 };
+            }
+          } else {
+            this.stallMs = 0;
+          }
+        }
+        if (movedDist > 0.01) {
+          this.updateLandmark(this.position);
+          this.updateInteraction(this.position);
+        }
+        emitVehicle({
+          id: activeVehicle.id,
+          kind: activeVehicle.kind,
+          label: activeVehicle.label,
+          shortLabel: activeVehicle.shortLabel,
+          speedKmh: drive.speedKmh,
+        });
+      } else if (hasManualInput) {
         if (Math.abs(input.x) > Math.abs(input.y)) this.direction = input.x < 0 ? 'left' : 'right';
         else this.direction = input.y < 0 ? 'up' : 'down';
         this.position = moveWithCollision(this.position, { x: input.x * 125, y: input.y * 125 }, seconds, this.grid);
@@ -720,9 +992,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
       }
       this.drawMoveMarker(time);
       const frame = moving ? Math.floor(time / 130) % 4 : 0;
-      this.playerShadow?.setPosition(this.position.x, this.position.y - 1);
-      this.nameplate?.setPosition(this.position.x, this.position.y - 40);
-      this.player.setPosition(this.position.x, this.position.y).setDepth(this.position.y).setTexture(`player-${this.direction}-${frame}`);
+      this.applyPlayerVisual(frame);
     }
   }
   let game: Phaser.Game;
@@ -775,6 +1045,14 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     },
     setActive(value) { active = value && !failed && !destroyed; if (!active) clearInput(); },
     triggerInteract,
+    dismountVehicle() {
+      if (!active || destroyed || failed) return;
+      sceneHandle?.dismount();
+    },
+    mountVehicle(id) {
+      if (!active || destroyed || failed) return;
+      sceneHandle?.mountById(id);
+    },
     enterRoom,
     setFloor,
     setDormFloor,

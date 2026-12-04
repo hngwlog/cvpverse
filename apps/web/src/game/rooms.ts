@@ -14,7 +14,8 @@ export type RoomKind =
   | 'dorm-corridor'
   | 'dorm-room'
   | 'sports-hall'
-  | 'pool';
+  | 'pool'
+  | 'garage';
 
 export type FloorNumber = 1 | 2 | 3;
 export type DormFloorNumber = 1 | 2 | 3 | 4;
@@ -303,6 +304,16 @@ export const ROOM_REGISTRY: Readonly<Record<string, RoomDefinition>> = {
     backgroundColor: '#1b2b3a',
     defaultExitSpawn: 'return-pool',
   },
+  'room-garage': {
+    id: 'room-garage',
+    mapId: 'room-garage',
+    title: 'Hầm để xe CVP · Tầng hầm B1',
+    shortTitle: 'Hầm để xe B1',
+    kind: 'garage',
+    genericLabel: 'Hầm xe mô phỏng · Ô tô giáo viên (Khu A), Xe điện & 50cc học sinh (Khu B–C) & Hệ thống PCCC',
+    backgroundColor: '#1e242b',
+    defaultExitSpawn: 'return-garage',
+  },
 };
 
 /** Floor 1 = Grade 12, Floor 2 = Grade 11, Floor 3 = Grade 10 (real CVP convention). */
@@ -586,6 +597,9 @@ export function portalActionLabel(
   const resolvedDoor = resolveCorridorDoor(portal.name, floor);
   if (resolvedDoor) return resolvedDoor.actionLabel;
 
+  if (portal.name === 'portal-garage') return 'Xuống Hầm để xe (Tầng hầm B1)';
+  if (portal.name === 'garage-to-campus') return 'Lên Dốc ra Sân trường';
+  if (portal.name === 'garage-to-lobby') return 'Lên cầu thang về Đại sảnh chính';
   if (portal.name === 'dorm-to-dining') return 'Xuống Nhà ăn mặt kính (Tầng 1)';
   if (portal.name === 'dining-to-dorm') return 'Lên Ký túc xá C1–C4';
   if (portal.name === 'exit-dorm-corridor') return `Ra Hành lang KTX (Tầng ${dormFloor})`;

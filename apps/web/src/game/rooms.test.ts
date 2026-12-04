@@ -35,6 +35,7 @@ describe('M06 real CVP room registry, floor-aware doors, dorms C1-C4, sports hal
       'room-dorm-room',
       'room-sports-hall',
       'room-pool',
+      'room-garage',
     ]);
     expect(getRoomDefinition('room-lobby').genericLabel).toContain('Không có thang máy');
     expect(getRoomDefinition('room-science-lab').genericLabel).toContain('không của lớp nào');
@@ -42,6 +43,7 @@ describe('M06 real CVP room registry, floor-aware doors, dorms C1-C4, sports hal
     expect(getRoomDefinition('room-dorm-room').genericLabel).toContain('Không hiển thị thông tin cá nhân');
     expect(getRoomDefinition('room-sports-hall').genericLabel).toContain('khán đài');
     expect(getRoomDefinition('room-pool').genericLabel).toContain('Bể bơi');
+    expect(getRoomDefinition('room-garage').genericLabel).toContain('PCCC');
     expect(getRoomDefinition('unknown-room').kind).toBe('exterior');
   });
 

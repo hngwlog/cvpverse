@@ -2,6 +2,7 @@ import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type 
 import type { PlayerAppearance } from './playerProfile';
 import { campusLandmarkName } from './game/campusLabels';
 import type { ActiveInteraction, GameHandle } from './game/mountGame';
+import type { ActiveVehicleState } from './game/vehicles';
 import {
   CLASSROOM_ERAS,
   CVP_CLASSES,
@@ -50,6 +51,7 @@ export function GameViewport({
   const [room, setRoom] = useState<RoomDefinition>(() => getRoomDefinition(mapId ?? 'demo'));
   const [roomCtx, setRoomCtx] = useState<RoomContext>({ floor: 1, slot: 1 });
   const [interaction, setInteraction] = useState<ActiveInteraction | null>(null);
+  const [vehicle, setVehicle] = useState<ActiveVehicleState | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [stairsOpen, setStairsOpen] = useState(false);
   const [classroomEraId, setClassroomEraId] = useState<string>(CLASSROOM_ERAS[0]?.id ?? 'era-2025-2026');
@@ -104,6 +106,7 @@ export function GameViewport({
     setRoom(initialRoom);
     setRoomCtx(initialCtx);
     setInteraction(null);
+    setVehicle(null);
     setNotice(null);
     setStairsOpen(false);
     onRoomChange?.(initialRoom, initialCtx);
@@ -124,6 +127,10 @@ export function GameViewport({
           onInteractionChange: nextInteraction => {
             if (cancelled) return;
             setInteraction(nextInteraction);
+          },
+          onVehicleChange: nextVehicle => {
+            if (cancelled) return;
+            setVehicle(nextVehicle);
           },
           onNotice: nextNotice => {
             if (cancelled) return;
@@ -275,6 +282,15 @@ export function GameViewport({
                 Lên Nhà đa năng
               </button>
             )}
+            {room.kind === 'garage' && (
+              <button
+                type="button"
+                className="room-nav-btn"
+                onClick={() => gameRef.current?.enterRoom('room-lobby', 'from-stairs', { floor: 1 })}
+              >
+                Đại sảnh
+              </button>
+            )}
             {room.kind === 'library' && (
               <>
                 <button
@@ -392,6 +408,53 @@ export function GameViewport({
               </button>
             </div>
           )}
+          {room.kind === 'garage' && (
+            <div className="classroom-switcher" role="group" aria-label="Chọn khu đỗ xe và phương tiện">
+              <button
+                type="button"
+                className="floor-chip"
+                onClick={() => gameRef.current?.enterRoom('room-garage', 'zone-cars')}
+              >
+                Khu A · Ô tô
+              </button>
+              <button
+                type="button"
+                className="floor-chip"
+                onClick={() => gameRef.current?.enterRoom('room-garage', 'zone-ebikes')}
+              >
+                Khu B · Xe điện
+              </button>
+              <button
+                type="button"
+                className="floor-chip"
+                onClick={() => gameRef.current?.enterRoom('room-garage', 'zone-50cc')}
+              >
+                Khu C · Xe 50cc
+              </button>
+              <span className="switcher-sep" aria-hidden="true">|</span>
+              <button
+                type="button"
+                className={`floor-chip ${vehicle?.kind === 'car' ? 'active' : ''}`}
+                onClick={() => gameRef.current?.mountVehicle('vehicle-car-white')}
+              >
+                Lái Ô tô
+              </button>
+              <button
+                type="button"
+                className={`floor-chip ${vehicle?.kind === 'ebike' ? 'active' : ''}`}
+                onClick={() => gameRef.current?.mountVehicle('vehicle-ebike-mint')}
+              >
+                Lái Xe điện
+              </button>
+              <button
+                type="button"
+                className={`floor-chip ${vehicle?.kind === 'moto50' ? 'active' : ''}`}
+                onClick={() => gameRef.current?.mountVehicle('vehicle-50cc-red')}
+              >
+                Lái Xe 50cc
+              </button>
+            </div>
+          )}
           {isRegularClass && (
             <div className="classroom-switcher" aria-label="Chọn khối, lớp và niên khóa">
               {([1, 2, 3] as ReadonlyArray<FloorNumber>).map(floorNum => (
@@ -431,6 +494,20 @@ export function GameViewport({
               </select>
             </div>
           )}
+        </div>
+      )}
+      {status === 'ready' && vehicle && (
+        <div className="vehicle-pill" role="status" aria-label="Trạng thái lái xe">
+          <span>
+            {vehicle.kind === 'car' ? '🚗' : '🛵'} <strong>{vehicle.shortLabel}</strong> · {vehicle.speedKmh} km/h
+          </span>
+          <button
+            type="button"
+            className="room-nav-btn"
+            onClick={() => gameRef.current?.dismountVehicle()}
+          >
+            Đỗ xe (F)
+          </button>
         </div>
       )}
       {notice && (

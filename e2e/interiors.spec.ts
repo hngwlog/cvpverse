@@ -79,6 +79,18 @@ test('M06 rooms and transitions: stairs-only lobby, West labs, 4 East wings (A1-
   await expect(page.locator('.room-banner')).toHaveCount(0);
   await expect(canvas).toHaveCount(1);
 
+  // 8. Enter Underground Garage B1 -> mount Teacher Car -> drive onto campus -> dismount via Đỗ xe (F)
+  await page.getByRole('button', { name: 'Hướng dẫn' }).click();
+  await page.getByRole('button', { name: 'Hầm để xe B1 (Lái xe)' }).click();
+  await expect(page.locator('.room-banner')).toContainText('Hầm để xe CVP · Tầng hầm B1');
+  await page.getByRole('button', { name: 'Lái Ô tô', exact: true }).click();
+  await expect(page.locator('.vehicle-pill')).toContainText('Ô tô giáo viên');
+  await page.locator('.room-exit-btn').click();
+  await expect(page.locator('.room-banner')).toHaveCount(0);
+  await expect(page.locator('.vehicle-pill')).toContainText('Ô tô giáo viên');
+  await page.getByRole('button', { name: 'Đỗ xe (F)' }).click();
+  await expect(page.locator('.vehicle-pill')).toHaveCount(0);
+
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(errors).toEqual([]);
 });

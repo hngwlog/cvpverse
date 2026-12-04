@@ -254,6 +254,44 @@ export function createInteriorSignage(
     addBadge(18.5 * TILE, 16.45 * TILE, 'KHÁN ĐÀI BỂ BƠI', { bg: '#153250e0', color: '#e0f2fe', size: '7.5px' });
     addBadge(5 * TILE, 17.35 * TILE, '↑ LÊN NHÀ ĐA NĂNG', { bg: '#1f4e5fe8', color: '#fef3c7', size: '7.5px' });
     addBadge(2.6 * TILE, 1.55 * TILE, '← RA SÂN', { bg: '#1f4d3de0', size: '7px' });
+  } else if (kind === 'garage') {
+    // Ramp & Lobby Stairwell
+    addBadge(5 * TILE, 1.45 * TILE, '↑ DỐC LÊN SÂN TRƯỜNG (Ô TÔ & XE MÁY)', { bg: '#1f4d3de8', color: '#fde68a', size: '7.5px' });
+    addBadge(39 * TILE, 2.35 * TILE, 'EXIT · LÊN ĐẠI SẢNH ↑', { bg: '#147a44e8', color: '#ecfdf5', size: '7px' });
+    addBadge(8.5 * TILE, 2.35 * TILE, 'BỐT QUẸT THẺ', { bg: '#1e3a5fe0', color: '#e0f2fe', size: '6.5px' });
+
+    // Divided Parking Zones (A: Teacher Cars, B: Student E-Bikes, C: Student 50cc)
+    addBadge(14.5 * TILE, 2.35 * TILE, 'KHU A · Ô TÔ GIÁO VIÊN (LOT A1–A9)', { bg: '#153250e8', color: '#f6d88b', size: '7.5px' });
+    addBadge(29.5 * TILE, 2.35 * TILE, 'KHU B · XE ĐIỆN HỌC SINH (LOT B1–B10) · SẠC EV', { bg: '#145a52e8', color: '#d1fae5', size: '7.5px' });
+    addBadge(29.5 * TILE, 13.15 * TILE, 'KHU C · XE 50CC HỌC SINH (LOT C1–C10)', { bg: '#5a1e24e8', color: '#fee2e2', size: '7.5px' });
+
+    // Lot Number Markers
+    for (const [lx, ly, txt, drive] of [
+      [11.5, 6.2, 'A1', false],
+      [14.5, 6.2, 'A2', false],
+      [17.5, 6.2, 'A3 · E LÁI Ô TÔ', true],
+      [9.5, 11.4, 'A4', false],
+      [12.5, 11.4, 'A5 · TRỐNG', false],
+      [15.5, 11.4, 'A6 · E LÁI Ô TÔ', true],
+      [9.5, 23.35, 'A7', false],
+      [12.5, 23.35, 'A8', false],
+      [15.5, 23.35, 'A9 · TRỐNG', false],
+      [26.5, 6.1, 'B3 · E LÁI XE ĐIỆN', true],
+      [32.5, 10.6, 'B8 · E LÁI XE ĐIỆN', true],
+      [26.5, 15.5, 'C3 · E LÁI XE 50CC', true],
+      [32.5, 23.35, 'C8 · E LÁI XE 50CC', true],
+    ] as ReadonlyArray<readonly [number, number, string, boolean]>) {
+      addBadge(lx * TILE, ly * TILE, txt, {
+        bg: drive ? '#b45309e8' : '#1e293bd8',
+        color: drive ? '#fef3c7' : '#e2e8f0',
+        size: '6.5px',
+      });
+    }
+
+    // PCCC Fire Protection System Labels
+    addBadge(3.8 * TILE, 8.2 * TILE, 'PCCC · TỦ VÒI RỒNG', { bg: '#991b1be8', color: '#fef2f2', size: '6.5px' });
+    addBadge(40.2 * TILE, 8.2 * TILE, 'PCCC · BÌNH & CÁT', { bg: '#991b1be8', color: '#fef2f2', size: '6.5px' });
+    addBadge(20.5 * TILE, 2.35 * TILE, 'PCCC · BÁO CHÁY & SPRINKLER', { bg: '#991b1be8', color: '#fef2f2', size: '6.5px' });
   }
 
   return {

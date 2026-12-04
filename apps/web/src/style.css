@@ -81,6 +81,8 @@
 @media(max-width:520px){.stair-cards{grid-template-columns:1fr}}
 .room-notice{display:inline-flex;align-items:center;gap:.5rem;margin:0;padding:.3rem .65rem;border-radius:10px;background:#fcf3d8;color:#6c480a;border:1px solid #dfbe68;font-size:.76rem;font-weight:700;pointer-events:auto}
 .room-notice button{border:0;background:none;color:inherit;font-size:1rem;line-height:1;padding:0 .15rem}
+.vehicle-pill{align-self:center;display:inline-flex;align-items:center;gap:.5rem;margin:.2rem 0 0;padding:.24rem .35rem .24rem .68rem;border-radius:999px;background:rgba(16,42,68,.9);border:1px solid rgba(246,216,139,.72);color:#fffdf6;font-size:.74rem;font-weight:650;box-shadow:0 4px 12px rgba(8,20,34,.26);pointer-events:auto}
+.vehicle-pill strong{color:#fde68a;font-weight:750}
 .interact-pill{position:absolute;z-index:4;left:50%;bottom:max(2.35rem,calc(env(safe-area-inset-bottom) + 2rem));transform:translateX(-50%);display:inline-flex;align-items:center;gap:.45rem;min-height:38px;padding:.35rem .88rem .35rem .52rem;border:1.5px solid rgba(255,255,255,.8);border-radius:999px;background:rgba(20,52,82,.9);backdrop-filter:blur(8px);color:#fffdf6;font-size:.8rem;font-weight:750;box-shadow:0 6px 18px rgba(8,20,34,.36);transition:transform .12s,background-color .15s}
 .interact-pill:hover{background:#1d4a75;transform:translateX(-50%) translateY(-1px)}
 .interact-pill kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 5px;border-radius:6px;background:#e3bc72;color:#122a46;font:800 .72rem system-ui,sans-serif}

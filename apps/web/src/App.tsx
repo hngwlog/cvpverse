@@ -422,12 +422,13 @@ export function App() {
           <button className="close" type="button" onClick={() => setGamePanel(null)} aria-label="Đóng">×</button>
           {gamePanel === 'help' ? <>
             <h2 id="game-panel-title">Cùng dạo bước</h2>
-            <p>Dùng <strong>WASD / phím mũi tên</strong> hoặc <strong>click chuột trực tiếp trên bản đồ</strong> để di chuyển, bấm <strong>E</strong> (hoặc chạm nút tương tác) khi đứng gần cửa phòng hoặc ghế ngồi.</p>
+            <p>Dùng <strong>WASD / phím mũi tên</strong> hoặc <strong>click chuột trực tiếp trên bản đồ</strong> để di chuyển, bấm <strong>E</strong> khi đứng gần cửa phòng, ghế ngồi hoặc xe trong hầm để lên lái (bấm <strong>F</strong> để đỗ xe).</p>
             {campusPreview ? <>
               <div className="quick-rooms" aria-label="Đi nhanh tới không gian trong nhà">
                 <span className="quick-rooms-label">Không gian trong nhà (mô phỏng):</span>
                 <div className="quick-rooms-row">
                   <button type="button" className="setup-pill" onClick={() => { gameViewportRef.current?.enterRoom('room-lobby', 'from-campus', { floor: 1 }); setGamePanel(null); }}>Đại sảnh chính</button>
+                  <button type="button" className="setup-pill" onClick={() => { gameViewportRef.current?.enterRoom('room-garage', 'from-campus'); setGamePanel(null); }}>Hầm để xe B1 (Lái xe)</button>
                   <button type="button" className="setup-pill" onClick={() => { gameViewportRef.current?.enterRoom('room-corridor', 'zone-lab', { floor: 1 }); setGamePanel(null); }}>Khu Phòng Thí nghiệm (Trái)</button>
                   <button type="button" className="setup-pill" onClick={() => { gameViewportRef.current?.enterRoom('room-corridor', 'wing-1', { floor: 1 }); setGamePanel(null); }}>4 Dãy Phòng học (A1–A15)</button>
                   <button type="button" className="setup-pill" onClick={() => { gameViewportRef.current?.enterRoom('room-classroom', 'from-corridor', { floor: 1, slot: 1, doorId: 'door-a1' }); setGamePanel(null); }}>Phòng học 12A1</button>

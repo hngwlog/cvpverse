@@ -358,4 +358,56 @@ describe('game scene lifecycle', () => {
 
     handle.destroy();
   });
+
+  it('mounts a garage vehicle, drives seamlessly onto campus-cvp, dismounts via F, and auto-parks indoors', () => {
+    prepareObserver();
+    mock.failWorld = false;
+    const onVehicleChange = vi.fn();
+    const onNotice = vi.fn();
+    const handle = mountGame(document.createElement('div'), {
+      onReady: vi.fn(),
+      onError: vi.fn(),
+      mapId: 'room-garage',
+      onVehicleChange,
+      onNotice,
+    });
+    const garageScene = campus();
+    garageScene.create();
+
+    // Mount teacher car directly
+    handle.mountVehicle('vehicle-car-white');
+    expect(onVehicleChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: 'vehicle-car-white', kind: 'car' }),
+    );
+
+    // Drive East inside the garage
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'd' }));
+    garageScene.update(100, 100);
+    const drivenPos = mock.position.mock.lastCall as [number, number];
+    expect(drivenPos[0]).toBeGreaterThan(160);
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'd' }));
+
+    // Transition up the ramp to campus-cvp -> vehicle persists!
+    expect(handle.enterRoom('campus-cvp', 'return-garage')).toBe(true);
+    const campusScene = campus();
+    campusScene.create();
+    expect(onVehicleChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: 'vehicle-car-white', kind: 'car' }),
+    );
+
+    // Press F to park/dismount cleanly
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f' }));
+    expect(onVehicleChange).toHaveBeenLastCalledWith(null);
+
+    // Remount student e-bike, then enter pedestrian-only lobby -> auto-parks with notice
+    handle.mountVehicle('vehicle-ebike-mint');
+    expect(onVehicleChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: 'vehicle-ebike-mint', kind: 'ebike' }),
+    );
+    expect(handle.enterRoom('room-lobby', 'from-campus')).toBe(true);
+    expect(onVehicleChange).toHaveBeenLastCalledWith(null);
+    expect(onNotice).toHaveBeenLastCalledWith(expect.stringContaining('Đã đỗ xe'));
+
+    handle.destroy();
+  });
 });
