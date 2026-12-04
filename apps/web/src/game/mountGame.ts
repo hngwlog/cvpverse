@@ -150,16 +150,16 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
       this.playerShadow = this.add.image(this.position.x, this.position.y - 1, 'player-shadow').setOrigin(0.5, 0.5).setDepth(-0.35);
       this.player = this.add.image(this.position.x, this.position.y, 'player-down-0').setOrigin(0.5, 1);
       if (callbacks.guestName && typeof this.add.text === 'function') {
-        const alias = callbacks.guestName.trim().slice(0, 30);
+        const alias = callbacks.guestName.trim().slice(0, 18);
         if (alias) {
           this.nameplate = this.add.text(this.position.x, this.position.y - 40, alias, {
             fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-            fontSize: '10px',
+            fontSize: '7.5px',
             fontStyle: 'bold',
-            color: '#173d36',
-            backgroundColor: '#fffdf6e8',
-            padding: { left: 5, right: 5, top: 2, bottom: 2 },
-            resolution: 2,
+            color: '#ffffff',
+            backgroundColor: '#12283ab8',
+            padding: { left: 4, right: 4, top: 1, bottom: 1 },
+            resolution: 3,
           }).setOrigin(0.5, 1).setDepth(world.height + 4);
         }
       }

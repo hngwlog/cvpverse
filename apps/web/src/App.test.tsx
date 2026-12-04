@@ -138,7 +138,7 @@ describe('giao diện khách', () => {
       expect.any(HTMLElement),
       expect.objectContaining({
         mapId: 'campus-cvp',
-        guestName: 'An · K28 · Tin',
+        guestName: 'An',
         playerAppearance: expect.objectContaining({
           gender: 'female',
           hairColor: '#6e442c',

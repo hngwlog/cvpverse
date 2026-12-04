@@ -141,7 +141,6 @@ export function App() {
   const activeClassCohort = account?.classCohort || guestClassCohort;
   const activeShortTag = formatShortClassTag(activeClassCohort);
   const activeBaseName = account?.displayName || guestProfile.displayName || 'Người bạn';
-  const activePlayerName = activeShortTag ? `${activeBaseName} · ${activeShortTag}` : activeBaseName;
   const hasEntryIdentity = Boolean(account || guestEntered);
 
   useEffect(() => {
@@ -392,11 +391,11 @@ export function App() {
           active={!dialog && !gamePanel}
           reducedMotion={reducedMotion}
           mapId={activeMap}
-          guestName={activePlayerName}
+          guestName={activeBaseName}
           playerAppearance={guestProfile.appearance}
         >
           <div className="immersive-identity">
-            <Brand />
+            <span className="hud-dot" aria-hidden="true" />
             <span>
               {account ? account.displayName : `Khách: ${guestProfile.displayName || 'Người bạn'}`}
               {activeShortTag && <em className="hud-cohort-tag"> · {activeShortTag}</em>}
@@ -411,7 +410,7 @@ export function App() {
           </nav>
         </GameViewport>
         <p className="game-disclosure">{campusPreview ? 'CVP mô phỏng · Hiện trạng chưa xác minh' : 'Cảnh hư cấu · Không phải khuôn viên CVP'}</p>
-        <p id="game-instructions" className="game-instructions">WASD / phím mũi tên để di chuyển · Cảm ứng: giữ và kéo cần điều khiển</p>
+        <p id="game-instructions" className="game-instructions">WASD / phím mũi tên để di chuyển</p>
         {fullscreenError && <p className="fullscreen-note" role="status">Trình duyệt không hỗ trợ toàn màn hình; bạn vẫn có thể chơi trong cửa sổ.</p>}
         {gamePanel && <div className="game-panel-backdrop"><div className="game-panel" ref={gamePanelRef} role="dialog" aria-modal="true" aria-labelledby="game-panel-title">
           <button className="close" type="button" onClick={() => setGamePanel(null)} aria-label="Đóng">×</button>
