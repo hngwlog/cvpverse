@@ -156,20 +156,24 @@ export function createChibiPlayerTextures(
 
   resetTexture('player-shadow');
   const shadow = scene.make.graphics({ x: 0, y: 0 }) as GraphicsWithCurves;
-  shadow.fillStyle(0x1b372c, 0.28);
-  drawOval(shadow, 12, 5, 22, 9);
-  shadow.generateTexture('player-shadow', 24, 10);
+  shadow.fillStyle(0x162c24, 0.28);
+  drawOval(shadow, 13, 5, 22, 8);
+  shadow.generateTexture('player-shadow', 26, 10);
   shadow.destroy();
 
-  const outline = 0x1e2f44;
+  const outline = 0x1b293b;
   const hair = hexToColorNumber(appearance.hairColor, 0x24364e);
-  const hairHi = lightenColor(hair, 32);
-  const skin = hexToColorNumber(appearance.skinColor, 0xf9cda8);
-  const cheek = 0xf28d96;
-  const shirt = 0xfcfaf2;
-  const collar = hexToColorNumber(appearance.accentColor, 0x4b8ea8);
-  const pants = 0x3b5c80;
-  const shoe = 0x26384d;
+  const hairHi = lightenColor(hair, 38);
+  const hairShade = Math.max(0, ((hair >> 16) & 255) - 22) * 65536 + Math.max(0, ((hair >> 8) & 255) - 22) * 256 + Math.max(0, (hair & 255) - 22);
+  const skin = hexToColorNumber(appearance.skinColor, 0xf9d2b0);
+  const skinShade = Math.max(0, ((skin >> 16) & 255) - 18) * 65536 + Math.max(0, ((skin >> 8) & 255) - 22) * 256 + Math.max(0, (skin & 255) - 20);
+  const cheek = 0xf4939d;
+  const shirt = 0xfdfcf7;
+  const shirtShade = 0xe1e8f0;
+  const collar = hexToColorNumber(appearance.accentColor, 0x2d6896);
+  const pants = 0x2a4568;
+  const pantsShade = 0x1d324d;
+  const shoe = 0x263547;
   const isFemale = appearance.gender === 'female';
 
   for (const direction of ['down', 'up', 'left', 'right'] as const) {
@@ -179,87 +183,165 @@ export function createChibiPlayerTextures(
       const g = scene.make.graphics({ x: 0, y: 0 }) as GraphicsWithCurves;
       const step = frame === 1 ? -1 : frame === 3 ? 1 : 0;
       const bob = step !== 0 ? -1 : 0;
+      const cx = 18; // 36x42 crisp chibi canvas centered at x=18!
 
-      // Back hair flow for female hairstyle
+      // Flowing back hair layer for female avatar
       if (isFemale && direction !== 'up') {
         g.fillStyle(outline, 1);
-        g.fillRect(6, 12 + bob, 20, 12);
+        g.fillRect(cx - 10, 14 + bob, 20, 14);
+        g.fillStyle(hairShade, 1);
+        g.fillRect(cx - 9, 15 + bob, 18, 12);
         g.fillStyle(hair, 1);
-        g.fillRect(7, 13 + bob, 18, 10);
+        g.fillRect(cx - 8, 15 + bob, 16, 10);
       }
 
-      // Shoes & legs
-      g.fillStyle(outline, 1);
-      g.fillRect(10, 30 + (step < 0 ? -1 : 0), 5, 5);
-      g.fillRect(17, 30 + (step > 0 ? -1 : 0), 5, 5);
-      g.fillStyle(shoe, 1);
-      g.fillRect(11, 31 + (step < 0 ? -1 : 0), 3, 3);
-      g.fillRect(18, 31 + (step > 0 ? -1 : 0), 3, 3);
+      // Legs & sneakers with clean 4-frame stride alternation
+      const leftFootY = 35 + (step < 0 ? -2 : 0);
+      const rightFootY = 35 + (step > 0 ? -2 : 0);
+      if (direction === 'left' || direction === 'right') {
+        const strideX = step * 3;
+        g.fillStyle(outline, 1);
+        g.fillRect(cx - 4 - strideX, 34, 6, 7);
+        g.fillRect(cx - 2 + strideX, 34, 6, 7);
+        g.fillStyle(shoe, 1);
+        g.fillRect(cx - 3 - strideX, 36, 4, 3);
+        g.fillRect(cx - 1 + strideX, 36, 4, 3);
+        g.fillStyle(0xffffff, 1);
+        g.fillRect(cx - 3 - strideX, 39, 4, 1);
+        g.fillRect(cx - 1 + strideX, 39, 4, 1);
+      } else {
+        g.fillStyle(outline, 1);
+        g.fillRect(cx - 7, leftFootY, 6, 6);
+        g.fillRect(cx + 1, rightFootY, 6, 6);
+        g.fillStyle(shoe, 1);
+        g.fillRect(cx - 6, leftFootY + 1, 4, 3);
+        g.fillRect(cx + 2, rightFootY + 1, 4, 3);
+        g.fillStyle(0xffffff, 1);
+        g.fillRect(cx - 6, leftFootY + 4, 4, 1);
+        g.fillRect(cx + 2, rightFootY + 4, 4, 1);
+      }
 
-      // Torso (outlined casual shirt & trousers)
+      // Crisp CVP uniform torso (white shirt + navy collar/tie + pleated skirt or trousers)
       g.fillStyle(outline, 1);
-      g.fillRect(9, 19 + bob, 14, 13);
+      g.fillRect(cx - 8, 22 + bob, 16, 14);
       g.fillStyle(shirt, 1);
-      g.fillRect(10, 20 + bob, 12, 7);
+      g.fillRect(cx - 7, 23 + bob, 14, 7);
+      g.fillStyle(shirtShade, 1);
+      g.fillRect(cx - 7, 28 + bob, 14, 2);
+      // Collar + tie/ribbon
       g.fillStyle(collar, 1);
-      g.fillRect(12, 20 + bob, 8, 2);
+      if (direction !== 'up') {
+        g.fillRect(cx - 5, 23 + bob, 10, 2);
+        g.fillRect(cx - 1, 25 + bob, 2, isFemale ? 3 : 4);
+      } else {
+        g.fillRect(cx - 5, 23 + bob, 10, 3);
+      }
+      // Skirt / trousers
       g.fillStyle(pants, 1);
-      g.fillRect(10, 27 + bob, 12, 4);
+      g.fillRect(cx - 7, 30 + bob, 14, 5);
+      g.fillStyle(pantsShade, 1);
+      if (isFemale) {
+        g.fillRect(cx - 4, 31 + bob, 1, 4);
+        g.fillRect(cx + 3, 31 + bob, 1, 4);
+      } else {
+        g.fillRect(cx - 1, 32 + bob, 2, 3);
+      }
 
-      // Arms with gentle stride swing
+      // Swinging arms with sleeves & hands
+      if (direction === 'left' || direction === 'right') {
+        const armSwing = step * 2;
+        g.fillStyle(outline, 1);
+        g.fillRect(cx - 2 + armSwing, 23 + bob, 5, 9);
+        g.fillStyle(shirt, 1);
+        g.fillRect(cx - 1 + armSwing, 24 + bob, 3, 5);
+        g.fillStyle(skin, 1);
+        g.fillRect(cx - 1 + armSwing, 29 + bob, 3, 2);
+      } else {
+        const lArmY = 23 + bob + (step > 0 ? 1 : step < 0 ? -1 : 0);
+        const rArmY = 23 + bob + (step < 0 ? 1 : step > 0 ? -1 : 0);
+        g.fillStyle(outline, 1);
+        g.fillRect(cx - 10, lArmY, 3, 8);
+        g.fillRect(cx + 7, rArmY, 3, 8);
+        g.fillStyle(shirt, 1);
+        g.fillRect(cx - 9, lArmY + 1, 2, 4);
+        g.fillRect(cx + 7, rArmY + 1, 2, 4);
+        g.fillStyle(skin, 1);
+        g.fillRect(cx - 9, lArmY + 5, 2, 2);
+        g.fillRect(cx + 7, rArmY + 5, 2, 2);
+      }
+
+      // Soft rounded chibi head + chin shading
       g.fillStyle(outline, 1);
-      g.fillRect(7, 20 + bob + (step > 0 ? 1 : 0), 3, 7);
-      g.fillRect(22, 20 + bob + (step < 0 ? 1 : 0), 3, 7);
-      g.fillStyle(shirt, 1);
-      g.fillRect(8, 21 + bob + (step > 0 ? 1 : 0), 2, 4);
-      g.fillRect(22, 21 + bob + (step < 0 ? 1 : 0), 2, 4);
+      drawOval(g, cx, 13 + bob, 22, 19);
+      g.fillStyle(skinShade, 1);
+      drawOval(g, cx, 14 + bob, 19, 16);
       g.fillStyle(skin, 1);
-      g.fillRect(8, 25 + bob + (step > 0 ? 1 : 0), 2, 2);
-      g.fillRect(22, 25 + bob + (step < 0 ? 1 : 0), 2, 2);
+      drawOval(g, cx, 13 + bob, 19, 15);
 
-      // Chibi rounded head silhouette
+      // Layered hair crown + highlight shine + cute ahoge
       g.fillStyle(outline, 1);
-      drawOval(g, 16, 12 + bob, 19, 17);
-      g.fillStyle(skin, 1);
-      drawOval(g, 16, 13 + bob, 16, 13);
-
-      // Hair crown + cute ahoge tuft
+      drawOval(g, cx, 8 + bob, 22, 12);
       g.fillStyle(hair, 1);
-      drawOval(g, 16, 8 + bob, 17, 10);
-      g.fillRect(15, 1 + bob, 3, 3);
+      drawOval(g, cx, 8 + bob, 20, 10);
+      g.fillRect(cx - 1, 1 + bob, 3, 3);
       g.fillStyle(hairHi, 1);
-      g.fillRect(11, 5 + bob, 5, 2);
-      g.fillRect(18, 6 + bob, 3, 2);
+      g.fillRect(cx - 6, 5 + bob, 6, 2);
+      g.fillRect(cx + 2, 6 + bob, 4, 2);
 
       if (direction === 'up') {
         g.fillStyle(hair, 1);
-        g.fillRect(8, 8 + bob, 16, isFemale ? 15 : 10);
+        g.fillRect(cx - 9, 8 + bob, 18, isFemale ? 17 : 12);
+        g.fillStyle(hairShade, 1);
+        g.fillRect(cx - 9, (isFemale ? 22 : 17) + bob, 18, 3);
         g.fillStyle(hairHi, 1);
-        g.fillRect(11, 6 + bob, 7, 2);
-      } else {
-        // Side bangs
+        g.fillRect(cx - 6, 6 + bob, 10, 2);
+      } else if (direction === 'down') {
+        // Front fringe bangs & side locks cleanly framed inside head
         g.fillStyle(hair, 1);
-        g.fillRect(8, 8 + bob, 2, isFemale ? 12 : 7);
-        g.fillRect(22, 8 + bob, 2, isFemale ? 12 : 7);
-        if (direction === 'left') g.fillRect(19, 8 + bob, 4, isFemale ? 13 : 9);
-        if (direction === 'right') g.fillRect(9, 8 + bob, 4, isFemale ? 13 : 9);
-
-        // Expressive eyes, highlights, rosy cheeks & smile
-        const shiftX = direction === 'left' ? -2 : direction === 'right' ? 2 : 0;
+        g.fillRect(cx - 9, 8 + bob, 3, isFemale ? 13 : 8);
+        g.fillRect(cx + 6, 8 + bob, 3, isFemale ? 13 : 8);
+        g.fillRect(cx - 5, 9 + bob, 3, 3);
+        g.fillRect(cx + 1, 9 + bob, 4, 3);
+        // Large expressive 2-tone chibi eyes with white catchlights!
         g.fillStyle(outline, 1);
-        if (direction !== 'right') g.fillRect(11 + shiftX, 12 + bob, 2, 3);
-        if (direction !== 'left') g.fillRect(19 + shiftX, 12 + bob, 2, 3);
+        g.fillRect(cx - 6, 13 + bob, 3, 4);
+        g.fillRect(cx + 3, 13 + bob, 3, 4);
+        g.fillStyle(0x4b749f, 1);
+        g.fillRect(cx - 5, 15 + bob, 2, 2);
+        g.fillRect(cx + 4, 15 + bob, 2, 2);
         g.fillStyle(0xffffff, 1);
-        if (direction !== 'right') g.fillRect(11 + shiftX, 12 + bob, 1, 1);
-        if (direction !== 'left') g.fillRect(19 + shiftX, 12 + bob, 1, 1);
-        g.fillStyle(cheek, 0.85);
-        if (direction !== 'right') g.fillRect(9 + shiftX, 15 + bob, 3, 2);
-        if (direction !== 'left') g.fillRect(20 + shiftX, 15 + bob, 3, 2);
-        g.fillStyle(0x9a5652, 1);
-        g.fillRect(15 + shiftX, 16 + bob, 2, 1);
+        g.fillRect(cx - 6, 13 + bob, 1, 2);
+        g.fillRect(cx + 3, 13 + bob, 1, 2);
+        // Subtle rosy cheeks inside face bounds + tiny smile
+        g.fillStyle(cheek, 0.72);
+        g.fillRect(cx - 8, 17 + bob, 3, 2);
+        g.fillRect(cx + 5, 17 + bob, 3, 2);
+        g.fillStyle(0xa85e58, 1);
+        g.fillRect(cx - 1, 18 + bob, 2, 1);
+      } else {
+        // Clean 3/4 side profile (LEFT or RIGHT) — zero stray pixels outside face!
+        const facingRight = direction === 'right';
+        g.fillStyle(hair, 1);
+        if (facingRight) {
+          g.fillRect(cx - 9, 8 + bob, 9, isFemale ? 15 : 10);
+          g.fillRect(cx, 8 + bob, 5, 4);
+        } else {
+          g.fillRect(cx, 8 + bob, 9, isFemale ? 15 : 10);
+          g.fillRect(cx - 5, 8 + bob, 5, 4);
+        }
+        // Single crisp side-profile eye + soft cheek cleanly inside the face!
+        const eyeX = facingRight ? cx + 3 : cx - 6;
+        g.fillStyle(outline, 1);
+        g.fillRect(eyeX, 13 + bob, 3, 4);
+        g.fillStyle(0x4b749f, 1);
+        g.fillRect(eyeX + (facingRight ? 1 : 0), 15 + bob, 2, 2);
+        g.fillStyle(0xffffff, 1);
+        g.fillRect(eyeX, 13 + bob, 1, 2);
+        g.fillStyle(cheek, 0.7);
+        g.fillRect(facingRight ? cx + 1 : cx - 4, 17 + bob, 3, 2);
       }
 
-      g.generateTexture(textureKey, 32, 36);
+      g.generateTexture(textureKey, 36, 42);
       g.destroy();
     }
   }

@@ -2,7 +2,18 @@ import Phaser from 'phaser';
 import type { PlayerAppearance } from '../playerProfile';
 import { createCampusAtmosphere, createChibiPlayerTextures, type AtmosphereHandle } from './campusAtmosphere';
 import { createInteriorSignage, type InteriorSignageHandle } from './interiorSignage';
-import { createCollisionGrid, findPath, moveWithCollision, normalize, stepTowardTarget, type Vector } from './movement';
+import {
+  createCollisionGrid,
+  findPath,
+  moveOnBridgeDeck,
+  moveWithCollision,
+  normalize,
+  resolveBridgeElevation,
+  stepTowardTarget,
+  type BridgeOverpass,
+  type ElevationLevel,
+  type Vector,
+} from './movement';
 import { destinations, imageSources, loadMap, mapSources } from './maps';
 import type { GameMap, MapLayer, MapObject } from './mapValidator.mjs';
 import {
@@ -508,6 +519,9 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     private sportPoints: SportActivityPoint[] = [];
     private position: Vector = { x: 0, y: 0 };
     private direction: 'down' | 'up' | 'left' | 'right' = 'down';
+    private elevation: ElevationLevel = 'ground';
+    private activeBridge: BridgeOverpass | null = null;
+    private walkCycleMs = 0;
     private movePath: Vector[] = [];
     private moveMarkerPos: Vector | null = null;
     private stallMs = 0;
@@ -537,6 +551,8 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     private applyPlayerVisual(frame: number) {
       if (!this.player) return;
       const shadow = this.playerShadow as (Phaser.GameObjects.Image & { setVisible?: (v: boolean) => void }) | undefined;
+      const onBridge = this.elevation === 'bridge';
+      const baseDepth = onBridge ? this.world.height + 3 : this.position.y;
       if (activeVehicle) {
         if (typeof shadow?.setVisible === 'function') shadow.setVisible(false);
         const plateOffset = activeVehicle.kind === 'car' ? 42 : 44;
@@ -544,16 +560,16 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
         this.player
           .setOrigin(0.5, 0.85)
           .setPosition(this.position.x, this.position.y)
-          .setDepth(this.position.y)
+          .setDepth(baseDepth)
           .setTexture(vehicleTextureKey(activeVehicle.id, true, this.direction));
       } else {
         if (typeof shadow?.setVisible === 'function') shadow.setVisible(true);
-        this.playerShadow?.setPosition(this.position.x, this.position.y - 1);
+        this.playerShadow?.setPosition(this.position.x, this.position.y - 1).setDepth(onBridge ? this.world.height + 2.5 : -0.35);
         this.nameplate?.setPosition(this.position.x, this.position.y - 40);
         this.player
           .setOrigin(0.5, 1)
           .setPosition(this.position.x, this.position.y)
-          .setDepth(this.position.y)
+          .setDepth(baseDepth)
           .setTexture(`player-${this.direction}-${frame}`);
       }
     }
@@ -703,6 +719,9 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
       if (!spawn) throw new Error('Missing validated default spawn');
       this.position = { x: spawn.x, y: spawn.y };
       this.direction = currentRoom.kind === 'exterior' ? 'down' : 'up';
+      this.elevation = 'ground';
+      this.activeBridge = null;
+      this.walkCycleMs = 0;
 
       const renderTile = (gid: number, x: number, y: number, width: number, height: number, depth: number, originY: number) => {
         const tileset = activeMap.tilesets.find(item => gid >= item.firstgid && gid < item.firstgid + item.tilecount);
@@ -1068,20 +1087,42 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
       } else if (hasManualInput) {
         if (Math.abs(input.x) > Math.abs(input.y)) this.direction = input.x < 0 ? 'left' : 'right';
         else this.direction = input.y < 0 ? 'up' : 'down';
-        this.position = moveWithCollision(this.position, { x: input.x * 125, y: input.y * 125 }, seconds, this.grid);
+        const vel = { x: input.x * 125, y: input.y * 125 };
+        const nextPos =
+          this.elevation === 'bridge' && this.activeBridge
+            ? moveOnBridgeDeck(this.position, vel, seconds, this.activeBridge)
+            : moveWithCollision(this.position, vel, seconds, this.grid);
+        this.position = nextPos;
+        const elev = resolveBridgeElevation(this.position, this.elevation, currentMapId);
+        this.elevation = elev.elevation;
+        this.activeBridge = elev.bridge;
         this.updateLandmark(this.position);
         this.updateInteraction(this.position);
         moving = true;
       } else if (this.movePath.length > 0) {
         const waypoint = this.movePath[0];
         if (waypoint) {
-          const step = stepTowardTarget(this.position, waypoint, 125, seconds, this.grid);
+          const step =
+            this.elevation === 'bridge' && this.activeBridge
+              ? (() => {
+                  const dx = waypoint.x - this.position.x;
+                  const dy = waypoint.y - this.position.y;
+                  const d = Math.hypot(dx, dy);
+                  if (d <= 4) return { position: this.position, direction: { x: 0, y: 0 }, arrived: true };
+                  const dir = { x: dx / d, y: dy / d };
+                  const pos = moveOnBridgeDeck(this.position, { x: dir.x * 125, y: dir.y * 125 }, seconds, this.activeBridge);
+                  return { position: pos, direction: dir, arrived: Math.hypot(waypoint.x - pos.x, waypoint.y - pos.y) <= 4 };
+                })()
+              : stepTowardTarget(this.position, waypoint, 125, seconds, this.grid);
           const movedDist = Math.hypot(step.position.x - this.position.x, step.position.y - this.position.y);
           if (step.direction.x || step.direction.y) {
             if (Math.abs(step.direction.x) > Math.abs(step.direction.y)) this.direction = step.direction.x < 0 ? 'left' : 'right';
             else this.direction = step.direction.y < 0 ? 'up' : 'down';
           }
           this.position = step.position;
+          const elev = resolveBridgeElevation(this.position, this.elevation, currentMapId);
+          this.elevation = elev.elevation;
+          this.activeBridge = elev.bridge;
           this.updateLandmark(this.position);
           this.updateInteraction(this.position);
           moving = movedDist > 0.05;
@@ -1104,7 +1145,8 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
         }
       }
       this.drawMoveMarker(time);
-      const frame = moving ? Math.floor(time / 130) % 4 : 0;
+      this.walkCycleMs = moving ? this.walkCycleMs + delta : 0;
+      const frame = moving ? Math.floor(this.walkCycleMs / 115) % 4 : 0;
       this.applyPlayerVisual(frame);
     }
   }

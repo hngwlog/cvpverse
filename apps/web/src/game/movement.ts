@@ -1,6 +1,83 @@
 export type Vector = { x: number; y: number };
 export type Rect = { x: number; y: number; width: number; height: number };
 export type CollisionGrid = { bounds: Rect; cellSize: number; columns: number; rows: number; solid: Set<number> };
+export type ElevationLevel = 'ground' | 'bridge';
+
+export interface BridgeOverpass {
+  id: string;
+  mapId: string;
+  northY: number;
+  southY: number;
+  northCenterX: number;
+  southCenterX: number;
+  halfWidth: number;
+  entryDepth: number;
+}
+
+/** Elevated bridges where entering from either end walks OVER the bridge deck, while crossing sideways walks UNDER. */
+export const MAP_BRIDGES: ReadonlyArray<BridgeOverpass> = [
+  {
+    id: 'library-bridge',
+    mapId: 'campus-cvp',
+    northY: 896,
+    southY: 1568,
+    northCenterX: 1118,
+    southCenterX: 1156,
+    halfWidth: 42,
+    entryDepth: 48,
+  },
+];
+
+export function bridgeCenterXAt(bridge: BridgeOverpass, y: number): number {
+  const t = Math.max(0, Math.min(1, (y - bridge.northY) / Math.max(1, bridge.southY - bridge.northY)));
+  return bridge.northCenterX + (bridge.southCenterX - bridge.northCenterX) * t;
+}
+
+export function isOnBridgeDeck(position: Vector, bridge: BridgeOverpass): boolean {
+  if (position.y < bridge.northY - 8 || position.y > bridge.southY + 8) return false;
+  const cx = bridgeCenterXAt(bridge, position.y);
+  return Math.abs(position.x - cx) <= bridge.halfWidth;
+}
+
+export function isAtBridgeEntrance(position: Vector, bridge: BridgeOverpass): boolean {
+  const cx = bridgeCenterXAt(bridge, position.y);
+  if (Math.abs(position.x - cx) > bridge.halfWidth) return false;
+  const atNorth = position.y >= bridge.northY - 12 && position.y <= bridge.northY + bridge.entryDepth;
+  const atSouth = position.y >= bridge.southY - bridge.entryDepth && position.y <= bridge.southY + 12;
+  return atNorth || atSouth;
+}
+
+/** Resolves whether the player is walking on an overpass bridge deck or on the ground underneath. */
+export function resolveBridgeElevation(
+  position: Vector,
+  current: ElevationLevel,
+  mapId: string,
+): { elevation: ElevationLevel; bridge: BridgeOverpass | null } {
+  const bridges = MAP_BRIDGES.filter(b => b.mapId === mapId);
+  for (const bridge of bridges) {
+    if (current === 'bridge') {
+      if (isOnBridgeDeck(position, bridge)) {
+        return { elevation: 'bridge', bridge };
+      }
+    } else if (isAtBridgeEntrance(position, bridge)) {
+      return { elevation: 'bridge', bridge };
+    }
+  }
+  return { elevation: 'ground', bridge: null };
+}
+
+/** Moves along an elevated bridge deck constrained only by its side glass railings, bypassing ground stilts below. */
+export function moveOnBridgeDeck(position: Vector, velocity: Vector, seconds: number, bridge: BridgeOverpass): Vector {
+  const nextY = position.y + velocity.y * seconds;
+  const nextX = position.x + velocity.x * seconds;
+  const cx = bridgeCenterXAt(bridge, nextY);
+  // Allow stepping cleanly off the north or south end onto ground, while clamping sideways within the bridge railings
+  const withinDeckY = nextY >= bridge.northY - 4 && nextY <= bridge.southY + 4;
+  const clampedX = withinDeckY
+    ? Math.max(cx - bridge.halfWidth + 8, Math.min(cx + bridge.halfWidth - 8, nextX))
+    : nextX;
+  return { x: clampedX, y: nextY };
+}
 
 const PLAYER_HALF_W = 8;
 const PLAYER_BODY_H = 10;

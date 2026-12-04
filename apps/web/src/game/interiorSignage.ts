@@ -200,32 +200,34 @@ export function createInteriorSignage(
     addBadge(14 * TILE, 15.5 * TILE, '↓ RA SÂN', { bg: '#1f4d3de0', size: '7px' });
   } else if (kind === 'dorm-corridor') {
     const dormFloor = initialCtx.dormFloor ?? 1;
-    addBadge(7 * TILE, 28.4 * TILE, 'TOÀ C1', { bg: '#153250e0', color: '#f6d88b', size: '7.5px' });
-    addBadge(21 * TILE, 28.4 * TILE, 'TOÀ C2', { bg: '#153250e0', color: '#f6d88b', size: '7.5px' });
-    addBadge(39 * TILE, 28.4 * TILE, 'TOÀ C3', { bg: '#153250e0', color: '#f6d88b', size: '7.5px' });
-    addBadge(53 * TILE, 28.4 * TILE, 'TOÀ C4', { bg: '#153250e0', color: '#f6d88b', size: '7.5px' });
-    addBadge(14 * TILE, 32.3 * TILE, '↓ RA SÂN', { bg: '#1f4d3de0', size: '7px' });
-    addBadge(45 * TILE, 32.3 * TILE, '↓ NHÀ ĂN', { bg: '#1e4b72e0', color: '#fef3c7', size: '7px' });
+    addBadge(11 * TILE, 27.6 * TILE, 'KTX NỮ (C1–C2 · KHÉP KÍN)', { bg: '#153250e0', color: '#f6d88b', size: '7px' });
+    addBadge(26 * TILE, 5.2 * TILE, '← CẦU NỐI PHÍA SAU →', { bg: '#1d4d5ee0', color: '#e0f2fe', size: '7px' });
+    addBadge(45 * TILE, 14.5 * TILE, 'SÂN CHUNG TẦNG 2 (TRÊN NHÀ ĂN)', { bg: '#14532de0', color: '#fef3c7', size: '7px' });
+    addBadge(11 * TILE, 31.4 * TILE, '↓ RA SÂN', { bg: '#1f4d3de0', size: '7px' });
+    addBadge(45 * TILE, 31.2 * TILE, '↓ NHÀ ĂN', { bg: '#1e4b72e0', color: '#fef3c7', size: '7px' });
 
     const roomYs = [26, 22, 18, 14, 10, 6];
-    const bldgConfigs: ReadonlyArray<{ bldg: number; px: number; stairX: number }> = [
-      { bldg: 1, px: 5.45, stairX: 7 },
-      { bldg: 2, px: 22.55, stairX: 21 },
+    const bldgConfigs: ReadonlyArray<{ bldg: number; px: number; stairX: number | null }> = [
+      { bldg: 1, px: 7.45, stairX: 11 },
+      { bldg: 2, px: 14.55, stairX: null },
       { bldg: 3, px: 37.45, stairX: 39 },
-      { bldg: 4, px: 54.55, stairX: 53 },
+      { bldg: 4, px: 52.55, stairX: 51 },
     ];
     for (const cfg of bldgConfigs) {
-      floorBadges.push(
-        addBadge(cfg.stairX * TILE, 1.55 * TILE, `🪜 C${cfg.bldg} · T${dormFloor}`, {
-          bg: '#1f4e5fe0',
-          color: '#fef3c7',
-          size: '7px',
-        }),
-      );
+      if (cfg.stairX !== null) {
+        floorBadges.push(
+          addBadge(cfg.stairX * TILE, 1.55 * TILE, `🪜 T${dormFloor}`, {
+            bg: '#1f4e5fe0',
+            color: '#fef3c7',
+            size: '7px',
+          }),
+        );
+      }
       roomYs.forEach((dy, idx) => {
         const doorId = `door-c${cfg.bldg}-r${idx + 1}`;
         const resolved = resolveDormDoor(doorId, dormFloor);
-        const node = addBadge(cfg.px * TILE, (dy - 1.35) * TILE, resolved?.code ?? doorId, {
+        const actualY = (cfg.bldg === 2 || cfg.bldg === 3) && dy === 6 ? 8 : dy;
+        const node = addBadge(cfg.px * TILE, (actualY - 1.35) * TILE, resolved?.code ?? doorId, {
           bg: cfg.bldg <= 2 ? '#1e3e66e0' : '#1b4764e0',
           color: '#ffffff',
           size: '7px',
@@ -301,8 +303,8 @@ export function createInteriorSignage(
           const resolved = resolveDormDoor(item.doorId, dormFloor);
           if (resolved) item.node.setText(resolved.code);
         }
-        floorBadges.forEach((badge, idx) => {
-          badge.setText(`🪜 C${idx + 1} · TẦNG ${dormFloor}`);
+        floorBadges.forEach(badge => {
+          badge.setText(`🪜 T${dormFloor}`);
         });
       } else if (kind === 'classroom' || kind === 'science-lab' || kind === 'computer-lab') {
         const header = resolveActiveRoomHeader(getRoomDefinition(mapId), ctx, 'era-2025-2026');

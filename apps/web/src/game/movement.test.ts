@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { createCollisionGrid, findNearestOpenPosition, findPath, isBodyOpen, isLineWalkable, moveWithCollision, normalize, stepTowardTarget } from './movement';
+import {
+  createCollisionGrid,
+  findNearestOpenPosition,
+  findPath,
+  isBodyOpen,
+  isLineWalkable,
+  moveOnBridgeDeck,
+  moveWithCollision,
+  normalize,
+  resolveBridgeElevation,
+  stepTowardTarget,
+} from './movement';
 
 const bounds = { x: 0, y: 0, width: 200, height: 200 };
 describe('local movement', () => {
@@ -183,5 +194,25 @@ describe('click-to-move pathfinding and steering', () => {
     }
     expect(arrived).toBe(true);
     expect(Math.hypot(target.x - pos.x, target.y - pos.y)).toBeLessThanOrEqual(3);
+  });
+
+  it('switches to bridge elevation when entering from bridge ends and stays ground when walking sideways underneath', () => {
+    // Entering from the South entrance of Cầu Thư viện -> switches onto bridge deck!
+    const onSouthEnd = resolveBridgeElevation({ x: 1154, y: 1560 }, 'ground', 'campus-cvp');
+    expect(onSouthEnd.elevation).toBe('bridge');
+    expect(onSouthEnd.bridge?.id).toBe('library-bridge');
+
+    // Walking sideways into middle of bridge at ground level -> stays UNDERNEATH on ground!
+    const underMiddle = resolveBridgeElevation({ x: 1136, y: 1240 }, 'ground', 'campus-cvp');
+    expect(underMiddle.elevation).toBe('ground');
+
+    // While on the bridge deck, moving sideways is safely clamped by glass railings
+    if (onSouthEnd.bridge) {
+      const clamped = moveOnBridgeDeck({ x: 1140, y: 1240 }, { x: 200, y: 0 }, 1, onSouthEnd.bridge);
+      expect(clamped.x).toBeLessThanOrEqual(1180);
+      // Walking off the North end cleanly returns to ground elevation
+      const offNorth = resolveBridgeElevation({ x: 1118, y: 880 }, 'bridge', 'campus-cvp');
+      expect(offNorth.elevation).toBe('ground');
+    }
   });
 });

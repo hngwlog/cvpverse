@@ -60,7 +60,24 @@ test('M06 rooms and transitions: stairs-only lobby, West labs, 4 East wings (A1-
   await page.keyboard.press('e');
   await expect(page.locator('.room-banner')).toContainText('Tầng 3 · Khối 10 (10A1–10A15)');
 
-  // 6. Enter Dormitory C1-C4, switch floors T1 -> T3, jump to C4, and visit Glass Dining Hall
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('M06 dorms C1-C4, dining hall, sports hall, pool, garage vehicles, dock, and fullscreen sports', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+
+  await page.goto('/');
+  await page.getByRole('button', { name: /Vào nhanh bằng Chế độ Khách/ }).click();
+  await page.getByLabel('Tên của bạn').fill('Minh');
+  await page.getByRole('button', { name: /Tiếp tục với tư cách khách/ }).click();
+
+  const canvas = page.locator('.game-viewport canvas');
+  await expect(canvas).toHaveCount(1);
+  await expect(page.getByText('Cổng chính · vị trí mô phỏng')).toBeVisible();
+
+  // 1. Enter Dormitory C1-C4, switch floors T1 -> T3, and visit Glass Dining Hall
   await page.getByRole('button', { name: 'Hướng dẫn' }).click();
   await page.getByRole('button', { name: 'Ký túc xá C1–C4' }).click();
   await expect(page.locator('.room-banner')).toContainText('Ký túc xá C1–C4 · Tầng 1 (C1.1.1–C4.1.6)');
@@ -69,17 +86,24 @@ test('M06 rooms and transitions: stairs-only lobby, West labs, 4 East wings (A1-
   await page.getByRole('button', { name: 'Nhà ăn', exact: true }).click();
   await expect(page.locator('.room-banner')).toContainText('Nhà ăn mặt kính');
 
-  // 7. Enter Sports Hall -> go down to Indoor 5-Lane Swimming Pool -> return to campus
+  // 2. Enter Sports Hall -> launch Fullscreen Basketball -> descend to Indoor Pool -> return to campus
   await page.getByRole('button', { name: 'Hướng dẫn' }).click();
   await page.getByRole('button', { name: 'Nhà đa năng' }).click();
   await expect(page.locator('.room-banner')).toContainText('Nhà thể thao đa năng CVP');
+  await page.getByRole('button', { name: /Ném rổ/ }).click();
+  const fsSport = page.getByRole('dialog', { name: /Ném rổ 3 điểm/ });
+  await expect(fsSport).toBeVisible();
+  await page.getByRole('button', { name: /Ném rổ \(Space\)/ }).click();
+  await page.keyboard.press('Escape');
+  await expect(fsSport).toHaveCount(0);
+
   await page.getByRole('button', { name: 'Xuống Bể bơi', exact: true }).click();
   await expect(page.locator('.room-banner')).toContainText('Bể bơi trong nhà · 5 làn tiêu chuẩn');
   await page.locator('.room-exit-btn').click();
   await expect(page.locator('.room-banner')).toHaveCount(0);
   await expect(canvas).toHaveCount(1);
 
-  // 8. Enter Underground Garage B1 -> mount Teacher Car -> drive onto campus -> dismount via Đỗ xe (F)
+  // 3. Enter Underground Garage B1 -> mount Teacher Car -> drive onto campus -> dismount via Đỗ xe (F)
   await page.getByRole('button', { name: 'Hướng dẫn' }).click();
   await page.getByRole('button', { name: 'Hầm để xe B1 (Lái xe)' }).click();
   await expect(page.locator('.room-banner')).toContainText('Hầm để xe CVP · Tầng hầm B1');
@@ -91,7 +115,7 @@ test('M06 rooms and transitions: stairs-only lobby, West labs, 4 East wings (A1-
   await page.getByRole('button', { name: 'Đỗ xe (F)' }).click();
   await expect(page.locator('.vehicle-pill')).toHaveCount(0);
 
-  // 9. Verify playable Game Dock (Túi đồ, Thông tin, Bạn bè, Chat read-only for guest) & Sports Mini-Game!
+  // 4. Verify playable Game Dock (Túi đồ, Thông tin, Bạn bè, Chat read-only for guest)
   await page.getByRole('button', { name: /Túi đồ/ }).click();
   await expect(page.locator('.inv-detail')).toContainText('Thẻ CVPverse (Mô phỏng)');
   await page.getByRole('button', { name: /Thông tin/ }).click();
@@ -101,14 +125,6 @@ test('M06 rooms and transitions: stairs-only lobby, West labs, 4 East wings (A1-
   await page.getByRole('button', { name: /Chat/ }).click();
   await expect(page.getByText(/Chế độ Khách chỉ xem/)).toBeVisible();
   await page.getByRole('button', { name: 'Đóng bảng' }).click();
-
-  await page.getByRole('button', { name: 'Hướng dẫn' }).click();
-  await page.getByRole('button', { name: 'Nhà đa năng' }).click();
-  await page.getByRole('button', { name: /Ném rổ/ }).click();
-  await expect(page.getByRole('dialog', { name: /Ném rổ 3 điểm/ })).toBeVisible();
-  await page.getByRole('button', { name: /Ném rổ \(Space\)/ }).click();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog', { name: /Ném rổ 3 điểm/ })).toHaveCount(0);
 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(errors).toEqual([]);
