@@ -77,14 +77,30 @@ test('M06 dorms C1-C4, dining hall, sports hall, pool, garage vehicles, dock, an
   await expect(canvas).toHaveCount(1);
   await expect(page.getByText('Cổng chính · vị trí mô phỏng')).toBeVisible();
 
-  // 1. Enter Dormitory C1-C4, switch floors T1 -> T3, and visit Glass Dining Hall
+  // 1. Cross between C3 and C4 on floor 2, then visit the dining hall on floor 1.
+  const banner = page.locator('.room-banner');
+  const floor = (number: number) => page.getByRole('button', { name: `Tầng ${number}`, exact: true });
+  const tower = (number: number) => page.getByRole('button', { name: `Toà C${number}`, exact: true });
   await page.getByRole('button', { name: 'Hướng dẫn' }).click();
   await page.getByRole('button', { name: 'Ký túc xá C1–C4' }).click();
-  await expect(page.locator('.room-banner')).toContainText('Ký túc xá C1–C4 · Tầng 1 (C1.1.1–C4.1.6)');
-  await page.getByRole('button', { name: 'Tầng 3', exact: true }).click();
-  await expect(page.locator('.room-banner')).toContainText('Ký túc xá C1–C4 · Tầng 3 (C1.3.1–C4.3.6)');
-  await page.getByRole('button', { name: 'Nhà ăn', exact: true }).click();
-  await expect(page.locator('.room-banner')).toContainText('Nhà ăn mặt kính');
+  await expect(banner).toContainText('Tầng 1 · KTX nữ C1–C2');
+  await expect(tower(3)).toHaveCount(0);
+  await floor(2).click();
+  await expect(banner).toContainText('Tầng 2 · Sân chung C3–C4 và cầu nối nam–nữ');
+  await tower(3).click();
+  await floor(3).click();
+  await expect(banner).toContainText('Tầng 3 · Hành lang riêng C3 và C4');
+  await expect(tower(4)).toHaveCount(0);
+  await floor(2).click();
+  await tower(4).click();
+  await floor(4).click();
+  await expect(banner).toContainText('Tầng 4 · Hành lang riêng C3 và C4');
+  await expect(tower(3)).toHaveCount(0);
+  await floor(2).click();
+  await floor(1).click();
+  await expect(banner).toContainText('Nhà ăn mặt kính');
+  await page.getByRole('button', { name: 'Lên sân chung · Tầng 2' }).click();
+  await expect(banner).toContainText('Tầng 2 · Sân chung C3–C4');
 
   // 2. Enter Sports Hall -> launch Fullscreen Basketball -> descend to Indoor Pool -> return to campus
   await page.getByRole('button', { name: 'Hướng dẫn' }).click();

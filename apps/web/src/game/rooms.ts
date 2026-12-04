@@ -270,7 +270,7 @@ export const ROOM_REGISTRY: Readonly<Record<string, RoomDefinition>> = {
     title: 'Ký túc xá CVP · Toà C1–C4',
     shortTitle: 'Ký túc xá C1–C4',
     kind: 'dorm-corridor',
-    genericLabel: 'Ký túc xá C1–C4 (4 tầng × 6 phòng/tầng, mã C<toà>.<tầng>.<phòng>) · Mô phỏng công cộng',
+    genericLabel: 'Ký túc xá C1–C4 · Mã phòng C<toà>.<tầng>.<phòng> · Mô phỏng công cộng',
     backgroundColor: '#2c4c34',
     defaultExitSpawn: 'return-dorm',
   },
@@ -588,7 +588,7 @@ export function portalActionLabel(
   if (portal.name === 'to-corridor-west') return 'Sang Khu Phòng Thí nghiệm (Trái)';
   if (portal.name === 'to-corridor-east') return 'Sang 4 Dãy phòng học (Tầng 1 · Khối 12)';
   if (portal.name.startsWith('corridor-spiral-')) return 'Đi cầu thang xoắn · Chọn tầng';
-  if (portal.name.startsWith('dorm-stairs-')) return 'Cầu thang Ký túc xá · Chọn tầng (T1–T4)';
+  if (portal.name.startsWith('dorm-stairs-')) return 'Cầu thang Ký túc xá · Chọn tầng';
   if (isStairPortal(portal.name)) return 'Đi cầu thang bộ · Chọn tầng';
 
   const resolvedDorm = resolveDormDoor(portal.name, dormFloor);
@@ -601,7 +601,7 @@ export function portalActionLabel(
   if (portal.name === 'garage-to-campus') return 'Lên Dốc ra Sân trường';
   if (portal.name === 'garage-to-lobby') return 'Lên cầu thang về Đại sảnh chính';
   if (portal.name === 'dorm-to-dining') return 'Xuống Nhà ăn mặt kính (Tầng 1)';
-  if (portal.name === 'dining-to-dorm') return 'Lên Ký túc xá C1–C4';
+  if (portal.name === 'dining-to-dorm') return 'Lên sân chung KTX · Tầng 2';
   if (portal.name === 'exit-dorm-corridor') return `Ra Hành lang KTX (Tầng ${dormFloor})`;
   if (portal.name === 'sports-to-pool') return 'Xuống Bể bơi trong nhà (Khu dưới)';
   if (portal.name === 'pool-to-sports') return 'Lên Nhà thể thao đa năng (Khu trên)';

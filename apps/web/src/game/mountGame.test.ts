@@ -163,6 +163,58 @@ describe('game scene lifecycle', () => {
     expect(mock.position).toHaveBeenLastCalledWith(100, 250);
     handle.destroy();
   });
+  it('routes between C3 and C4 via floor 2 and restores the room door on exit', () => {
+    prepareObserver();
+    mock.failWorld = false;
+    const onRoomChange = vi.fn();
+    const onError = vi.fn();
+    const handle = mountGame(document.createElement('div'), { onReady: vi.fn(), onError, onRoomChange });
+    const enter = (spawn: string, dormFloor: 1 | 2 | 3 | 4) =>
+      handle.enterRoom('room-dorm-corridor', spawn, { dormFloor });
+    expect(enter('bldg-c3', 3)).toBe(false);
+    expect(enter('from-campus', 1)).toBe(true);
+    expect(enter('bldg-c3', 2)).toBe(false);
+    handle.setDormFloor(2);
+    expect(enter('bldg-c3', 2)).toBe(true);
+    handle.setDormFloor(3);
+    expect(enter('bldg-c4', 3)).toBe(false);
+    expect(enter('bldg-c4', 2)).toBe(false);
+
+    expect(handle.enterRoom('room-dorm-room', 'from-dorm-corridor', { doorId: 'door-c4-r2' })).toBe(false);
+    expect(handle.enterRoom('room-dorm-room', 'from-dorm-corridor', { doorId: 'door-c3-r2' })).toBe(true);
+    campus().create();
+    handle.triggerInteract();
+    const corridor = campus();
+    corridor.create();
+    corridor.update(16, 16);
+    expect(onRoomChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: 'dorm-corridor' }),
+      expect.objectContaining({ dormFloor: 3, doorId: undefined }),
+    );
+    expect(mock.position).toHaveBeenLastCalledWith(39.25 * 32, 22.375 * 32);
+
+    handle.setDormFloor(2);
+    expect(enter('bldg-c4', 2)).toBe(true);
+    handle.setDormFloor(4);
+    expect(enter('bldg-c3', 4)).toBe(false);
+    handle.setDormFloor(1);
+    expect(onRoomChange).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'community' }), expect.anything());
+    expect(enter('from-dining', 1)).toBe(true);
+    expect(onRoomChange).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'dorm-corridor' }), expect.objectContaining({ dormFloor: 2 }));
+    const sharedFloor = campus();
+    sharedFloor.create();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 's' }));
+    for (let frame = 1; frame <= 27; frame += 1) sharedFloor.update(frame * 16, 16);
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 's' }));
+    handle.triggerInteract();
+    expect(onRoomChange).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'community' }), expect.objectContaining({ dormFloor: 1 }));
+    campus().create();
+    handle.triggerInteract();
+    expect(onRoomChange).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'dorm-corridor' }), expect.objectContaining({ dormFloor: 2 }));
+    expect(onError).not.toHaveBeenCalled();
+    handle.destroy();
+  });
+
   it('reports an unknown map and can recover on a fresh mount', () => {
     prepareObserver();
     mock.failWorld = false;

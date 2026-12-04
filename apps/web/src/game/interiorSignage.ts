@@ -196,15 +196,17 @@ export function createInteriorSignage(
     addBadge(2.7 * TILE, 11.4 * TILE, '← TẦNG 2', { bg: '#16314fd8', size: '6.5px' });
   } else if (kind === 'community') {
     addBadge(13.5 * TILE, 1.55 * TILE, 'QUẦY CƠM · NHÀ ĂN', { bg: '#153250e0', color: '#f6d88b', size: '7.5px' });
-    addBadge(24 * TILE, 3.6 * TILE, '↑ LÊN KTX', { bg: '#1e4b72e0', color: '#fef3c7', size: '7px' });
+    addBadge(24 * TILE, 3.6 * TILE, '↑ SÂN CHUNG · TẦNG 2', { bg: '#1e4b72e0', color: '#fef3c7', size: '7px' });
     addBadge(14 * TILE, 15.5 * TILE, '↓ RA SÂN', { bg: '#1f4d3de0', size: '7px' });
   } else if (kind === 'dorm-corridor') {
     const dormFloor = initialCtx.dormFloor ?? 1;
-    addBadge(11 * TILE, 27.6 * TILE, 'KTX NỮ (C1–C2 · KHÉP KÍN)', { bg: '#153250e0', color: '#f6d88b', size: '7px' });
-    addBadge(26 * TILE, 5.2 * TILE, '← CẦU NỐI PHÍA SAU →', { bg: '#1d4d5ee0', color: '#e0f2fe', size: '7px' });
-    addBadge(45 * TILE, 14.5 * TILE, 'SÂN CHUNG TẦNG 2 (TRÊN NHÀ ĂN)', { bg: '#14532de0', color: '#fef3c7', size: '7px' });
-    addBadge(11 * TILE, 31.4 * TILE, '↓ RA SÂN', { bg: '#1f4d3de0', size: '7px' });
-    addBadge(45 * TILE, 31.2 * TILE, '↓ NHÀ ĂN', { bg: '#1e4b72e0', color: '#fef3c7', size: '7px' });
+    addBadge(11 * TILE, 27.6 * TILE, 'KTX NỮ C1–C2', { bg: '#153250e0', color: '#f6d88b', size: '7px' });
+    if (dormFloor === 2) {
+      addBadge(26 * TILE, 5.2 * TILE, '← CẦU NỐI NAM–NỮ →', { bg: '#1d4d5ee0', color: '#e0f2fe', size: '7px' });
+      addBadge(45 * TILE, 14.5 * TILE, 'SÂN CHUNG TẦNG 2 (TRÊN NHÀ ĂN)', { bg: '#14532de0', color: '#fef3c7', size: '7px' });
+      addBadge(45 * TILE, 31.2 * TILE, '↓ NHÀ ĂN · TẦNG 1', { bg: '#1e4b72e0', color: '#fef3c7', size: '7px' });
+    }
+    if (dormFloor <= 2) addBadge(11 * TILE, 31.4 * TILE, '↓ RA SÂN', { bg: '#1f4d3de0', size: '7px' });
 
     const roomYs = [26, 22, 18, 14, 10, 6];
     const bldgConfigs: ReadonlyArray<{ bldg: number; px: number; stairX: number | null }> = [
@@ -214,6 +216,12 @@ export function createInteriorSignage(
       { bldg: 4, px: 52.55, stairX: 51 },
     ];
     for (const cfg of bldgConfigs) {
+      if (dormFloor === 1 && cfg.bldg > 2) continue;
+      if (cfg.bldg > 2 && cfg.stairX !== null) {
+        addBadge(cfg.stairX * TILE, 27.6 * TILE, `TÒA C${cfg.bldg} · TẦNG ${dormFloor}`, {
+          bg: '#153250e0', color: '#f6d88b', size: '7px',
+        });
+      }
       if (cfg.stairX !== null) {
         floorBadges.push(
           addBadge(cfg.stairX * TILE, 1.55 * TILE, `🪜 T${dormFloor}`, {

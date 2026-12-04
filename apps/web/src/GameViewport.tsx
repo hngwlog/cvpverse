@@ -1,3 +1,4 @@
+import { dormFloorLabel } from './game/dormLayout';
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
 import { DEFAULT_APPEARANCE, type PlayerAppearance } from './playerProfile';
 import { campusLandmarkName } from './game/campusLabels';
@@ -349,7 +350,7 @@ export function GameViewport({
     room.kind === 'corridor'
       ? `Nhà học & Lab · ${floorLabel(roomCtx.floor)} (${grade}A1–${grade}A15)`
       : room.kind === 'dorm-corridor'
-        ? `Ký túc xá C1–C4 · Tầng ${dormFloor} (C1.${dormFloor}.1–C4.${dormFloor}.6)`
+        ? `Ký túc xá · ${dormFloorLabel(dormFloor)}`
         : room.kind === 'dorm-room' || isCorridorSubRoom
           ? activeHeader.title
           : room.title;
@@ -391,9 +392,9 @@ export function GameViewport({
               <button
                 type="button"
                 className="room-nav-btn"
-                onClick={() => gameRef.current?.enterRoom('room-dorm-corridor', 'from-dining', { dormFloor: 1 })}
+                onClick={() => gameRef.current?.enterRoom('room-dorm-corridor', 'from-dining')}
               >
-                Lên KTX
+                Lên sân chung · Tầng 2
               </button>
             )}
             {room.kind === 'sports-hall' && (
@@ -475,7 +476,7 @@ export function GameViewport({
                 </button>
               </>
             )}
-            {room.defaultExitSpawn && (
+            {room.defaultExitSpawn && room.kind !== 'dorm-room' && (
               <button
                 type="button"
                 className="room-exit-btn"
@@ -553,8 +554,7 @@ export function GameViewport({
                   Tầng {fNum}
                 </button>
               ))}
-              <span className="switcher-sep" aria-hidden="true">|</span>
-              {([1, 2, 3, 4] as const).map(bNum => (
+              {dormFloor === 2 && ([1, 2, 3, 4] as const).map(bNum => (
                 <button
                   key={bNum}
                   type="button"
@@ -564,14 +564,6 @@ export function GameViewport({
                   Toà C{bNum}
                 </button>
               ))}
-              <span className="switcher-sep" aria-hidden="true">|</span>
-              <button
-                type="button"
-                className="floor-chip"
-                onClick={() => gameRef.current?.enterRoom('room-community', 'from-dorm')}
-              >
-                Nhà ăn
-              </button>
             </div>
           )}
           {room.kind === 'garage' && (
@@ -741,7 +733,7 @@ export function GameViewport({
           <button className="close" type="button" onClick={() => setStairsOpen(false)} aria-label="Đóng">×</button>
           <p className="stair-eyebrow">{room.kind === 'dorm-corridor' ? 'CẦU THANG KÝ TÚC XÁ C1–C4' : 'CẦU THANG BỘ CVP'}</p>
           <h2 id="stair-modal-title">Chọn tầng hoặc không gian muốn đến</h2>
-          <p className="stair-sub">Vị trí hiện tại: <strong>{room.kind === 'dorm-corridor' ? `KTX C1–C4 · Tầng ${dormFloor}` : room.kind === 'corridor' ? floorLabel(roomCtx.floor) : room.title}</strong></p>
+          <p className="stair-sub">Vị trí hiện tại: <strong>{room.kind === 'dorm-corridor' ? dormFloorLabel(dormFloor) : room.kind === 'corridor' ? floorLabel(roomCtx.floor) : room.title}</strong></p>
           {room.kind === 'dorm-corridor' ? (
             <div className="stair-cards">
               {([4, 3, 2, 1] as ReadonlyArray<DormFloorNumber>).map(fNum => (
@@ -754,18 +746,10 @@ export function GameViewport({
                     gameRef.current?.setDormFloor(fNum);
                   }}
                 >
-                  <strong>KTX · Tầng {fNum}</strong>
-                  <small>Toà C1–C4 · Phòng C1.{fNum}.1 → C4.{fNum}.6</small>
+                  <strong>Tầng {fNum}</strong>
+                  <small>{fNum === 1 ? 'KTX nữ C1–C2 hoặc Nhà ăn C3–C4' : dormFloorLabel(fNum)}</small>
                 </button>
               ))}
-              <button
-                type="button"
-                className="stair-card"
-                onClick={() => pickStairDestination('room-community', 'from-dorm')}
-              >
-                <strong>Nhà ăn mặt kính · Tầng 1</strong>
-                <small>Khu bàn ghế inox dưới KTX C3–C4</small>
-              </button>
               <button
                 type="button"
                 className="stair-card stair-card-out"

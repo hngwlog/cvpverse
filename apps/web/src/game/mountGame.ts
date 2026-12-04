@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { PlayerAppearance } from '../playerProfile';
 import { createCampusAtmosphere, createChibiPlayerTextures, type AtmosphereHandle } from './campusAtmosphere';
+import { canMoveBetweenDormSpawns, dormCorridorForFloor, dormSection } from './dormLayout';
 import { createInteriorSignage, type InteriorSignageHandle } from './interiorSignage';
 import {
   createCollisionGrid,
@@ -120,7 +121,8 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
   const keys = new Set<string>();
   const movementKeys = new Set(['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd']);
   let sceneHandle: {
-    reloadMap: (nextMap: GameMap, spawnName: string) => void;
+    reloadMap: () => void;
+    getPosition: () => Vector;
     sitOn: (seat: SeatPoint) => void;
     standUp: () => void;
     mountParked: (vehicle: ParkedVehicle) => void;
@@ -168,6 +170,8 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
   }
 
   let currentRoom: RoomDefinition = getRoomDefinition(currentMapId);
+  if (currentRoom.kind === 'dorm-corridor') map = dormCorridorForFloor(map, 1);
+  let sceneMap: GameMap | undefined;
   let currentFloor: FloorNumber = 1;
   let currentDormFloor: DormFloorNumber = 1;
   let currentSlot: ClassSlotNumber = 1;
@@ -202,12 +206,29 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     callbacks.onInteractionChange?.(next);
   }
 
+  function dormPosition(): Vector {
+    if (sceneMap === map && sceneHandle) return sceneHandle.getPosition();
+    return getLayer(map, 'Spawns').objects?.find(spawn => spawn.name === currentSpawnName) ?? { x: 0, y: 0 };
+  }
+
   function enterRoom(
     targetMapId: string,
     targetSpawnName = 'default',
     nextContext?: Partial<RoomContext>,
   ): boolean {
     if (destroyed || failed) return false;
+    let targetDormFloor = nextContext?.dormFloor ?? currentDormFloor;
+    if (targetMapId === 'room-dorm-corridor') {
+      if (currentRoom.kind === 'dorm-room') {
+        targetDormFloor = currentDormFloor;
+        targetSpawnName = resolveDormDoor(currentDoorId ?? '', currentDormFloor)?.returnSpawn ?? 'return-door-c1-r1';
+      } else if (currentRoom.kind === 'community') {
+        targetDormFloor = 2;
+        targetSpawnName = 'from-dining';
+      } else if (currentRoom.kind !== 'dorm-corridor') {
+        targetDormFloor = 1;
+      }
+    }
     const resolution = resolvePortalTransition(
       { destinationMap: targetMapId, destinationSpawn: targetSpawnName },
       Object.keys(mapSources),
@@ -224,8 +245,30 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
       callbacks.onNotice?.('Không thể tải phòng này; bạn được giữ an toàn tại vị trí hiện tại.');
       return false;
     }
+    const blocked = () => {
+      callbacks.onNotice?.('Đi qua sân chung hoặc cầu nối ở tầng 2 để đổi tòa KTX.');
+      return false;
+    };
+    if (resolution.room.kind === 'dorm-corridor') {
+      nextMap = dormCorridorForFloor(nextMap, targetDormFloor);
+      const spawn = getLayer(nextMap, 'Spawns').objects?.find(item => item.name === resolution.destinationSpawn);
+      if (!spawn || (currentRoom.kind === 'dorm-corridor' && !canMoveBetweenDormSpawns(
+        dormPosition().x, currentDormFloor, spawn.x, targetDormFloor,
+      ))) return blocked();
+      currentDormFloor = targetDormFloor;
+    }
+    if (currentRoom.kind === 'dorm-corridor' && resolution.room.kind === 'community' &&
+        dormSection(dormPosition().x) === 'female') return blocked();
+    if (resolution.room.kind === 'dorm-room') {
+      const door = resolveDormDoor(nextContext?.doorId ?? '', currentDormFloor);
+      if (currentRoom.kind !== 'dorm-corridor' || !door || !getLayer(map, 'Portals').objects?.some(portal =>
+        portal.name === door.doorId && canMoveBetweenDormSpawns(
+          dormPosition().x, currentDormFloor, portal.x + portal.width / 2, currentDormFloor,
+        ),
+      )) return blocked();
+    }
+    if (resolution.room.kind === 'community') currentDormFloor = 1;
     if (nextContext?.floor) currentFloor = nextContext.floor;
-    if (nextContext?.dormFloor) currentDormFloor = nextContext.dormFloor;
     if (nextContext?.slot) currentSlot = nextContext.slot;
     if (nextContext && 'doorId' in nextContext) currentDoorId = nextContext.doorId;
     else if (
@@ -266,7 +309,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
       doorId: currentDoorId,
       dormFloor: currentDormFloor,
     });
-    sceneHandle?.reloadMap(nextMap, currentSpawnName);
+    sceneHandle?.reloadMap();
     return true;
   }
 
@@ -285,17 +328,14 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
   }
 
   function setDormFloor(dormFloor: DormFloorNumber) {
-    if (destroyed || failed) return;
-    currentDormFloor = dormFloor;
-    callbacks.onNotice?.(null);
-    callbacks.onRoomChange?.(currentRoom, {
-      floor: currentFloor,
-      slot: currentSlot,
-      doorId: currentDoorId,
-      dormFloor: currentDormFloor,
-    });
-    sceneHandle?.refreshSignage();
-    sceneHandle?.refreshInteraction();
+    if (destroyed || failed || currentRoom.kind !== 'dorm-corridor' || dormFloor === currentDormFloor) return;
+    const section = dormSection(dormPosition().x);
+    if (dormFloor === 1 && section !== 'female') {
+      enterRoom('room-community', 'from-dorm');
+      return;
+    }
+    const stairs = section === 'female' ? 'c1' : section;
+    enterRoom('room-dorm-corridor', `from-stairs-${stairs}`, { dormFloor });
   }
 
   function setClassSlot(slot: ClassSlotNumber) {
@@ -375,11 +415,6 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
           dormFloor: currentDormFloor,
           doorId: resolvedDorm.doorId,
         });
-        return;
-      }
-      if (pid === 'exit-dorm-corridor') {
-        const returnSpawn = currentDoorId?.startsWith('door-c') ? `return-${currentDoorId}` : 'return-door-c1-r1';
-        enterRoom('room-dorm-corridor', returnSpawn, { dormFloor: currentDormFloor, doorId: undefined });
         return;
       }
       if (pid === 'to-corridor-west') {
@@ -864,7 +899,9 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
         });
       }
 
+      sceneMap = activeMap;
       sceneHandle = {
+        getPosition: () => this.position,
         reloadMap: () => {
           this.clearMovePath();
           this.scene.start('Preload');
