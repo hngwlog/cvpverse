@@ -1,10 +1,11 @@
 import { createApp } from './app.js';
-import { readAuthOptions, readConfig } from './config.js';
+import { readAuthOptions, readCloudOptions, readConfig } from './config.js';
 
 try {
   const { host, port } = readConfig();
   const authOptions = readAuthOptions();
-  const server = createApp(authOptions).listen(port, host, () => {
+  const cloudOptions = readCloudOptions();
+  const server = createApp({ ...authOptions, ...cloudOptions }).listen(port, host, () => {
     console.info(`CVPverse API listening on ${host}:${port}`);
   });
 

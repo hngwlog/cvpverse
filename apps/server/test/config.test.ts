@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readAuthOptions, readConfig } from '../src/config.js';
+import { readAuthOptions, readCloudOptions, readConfig } from '../src/config.js';
 
 describe('server configuration', () => {
   it('uses local development defaults', () => {
@@ -33,5 +33,37 @@ describe('server configuration', () => {
       adminReviewToken: 'secret-token',
     });
     expect(() => readAuthOptions({ MESSENGER_ADMIN_URL: 'http://m.me/insecure' })).toThrow('https://');
+  });
+
+  it('reads cloud runtime options with strict origin and boolean validation', () => {
+    expect(readCloudOptions({})).toEqual({
+      allowedOrigins: [],
+      trustProxy: false,
+      cookieSecure: false,
+    });
+
+    expect(readCloudOptions({ NODE_ENV: 'production' })).toEqual({
+      allowedOrigins: [],
+      trustProxy: false,
+      cookieSecure: true,
+    });
+
+    expect(
+      readCloudOptions({
+        CORS_ALLOWED_ORIGINS: 'https://chuyenvinhphuc.homes, https://www.chuyenvinhphuc.homes, https://chuyenvinhphuc.homes',
+        TRUST_PROXY: 'true',
+        COOKIE_SECURE: 'true',
+      }),
+    ).toEqual({
+      allowedOrigins: ['https://chuyenvinhphuc.homes', 'https://www.chuyenvinhphuc.homes'],
+      trustProxy: true,
+      cookieSecure: true,
+    });
+
+    expect(() => readCloudOptions({ CORS_ALLOWED_ORIGINS: '*' })).toThrow('wildcard');
+    expect(() => readCloudOptions({ CORS_ALLOWED_ORIGINS: 'https://chuyenvinhphuc.homes/api' })).toThrow('without path');
+    expect(() => readCloudOptions({ CORS_ALLOWED_ORIGINS: 'ftp://chuyenvinhphuc.homes' })).toThrow('http:// or https://');
+    expect(() => readCloudOptions({ TRUST_PROXY: 'maybe' })).toThrow('TRUST_PROXY');
+    expect(() => readCloudOptions({ COOKIE_SECURE: 'yes' })).toThrow('COOKIE_SECURE');
   });
 });

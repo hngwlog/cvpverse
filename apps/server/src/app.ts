@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import express, { type ErrorRequestHandler, type Request, type Response } from 'express';
 import {
   ADMIN_VERIFICATIONS_PATH,
@@ -16,10 +18,11 @@ import {
   type HealthResponse,
   type SessionResponse,
 } from '@cvpverse/shared';
-import type { AuthServerOptions } from './config.js';
+import type { ServerAppOptions } from './config.js';
 import { VerificationStore } from './verificationStore.js';
 
 const SESSION_COOKIE = 'cvp_session';
+const READY_PATH = '/ready';
 
 function parseCookie(header: string | undefined, name: string): string | undefined {
   if (!header) return undefined;
@@ -52,19 +55,80 @@ function createRateLimiter(limit: number, windowMs: number) {
   };
 }
 
-export function createApp(options: Partial<AuthServerOptions> = {}) {
-  const config: AuthServerOptions = {
+function buildSessionCookie(value: string, maxAgeSeconds: number, secure: boolean): string {
+  const attributes = [
+    `${SESSION_COOKIE}=${encodeURIComponent(value)}`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    `Max-Age=${maxAgeSeconds}`,
+  ];
+  if (secure) {
+    attributes.push('Secure');
+  }
+  return attributes.join('; ');
+}
+
+function isDataDirectoryWritable(dataFile: string | null): boolean {
+  if (!dataFile) return true;
+  try {
+    const dir = path.dirname(dataFile);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.accessSync(dir, fs.constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function createApp(options: Partial<ServerAppOptions> = {}) {
+  const config: ServerAppOptions = {
     googleClientId: options.googleClientId ?? null,
     adminReviewToken: options.adminReviewToken ?? null,
     messengerAdminUrl: options.messengerAdminUrl ?? null,
     dataFile: options.dataFile ?? null,
+    allowedOrigins: options.allowedOrigins ?? [],
+    trustProxy: options.trustProxy ?? false,
+    cookieSecure: options.cookieSecure ?? false,
   };
+  const allowedOriginSet = new Set(config.allowedOrigins);
   const store = new VerificationStore(config.dataFile);
   const allowWrite = createRateLimiter(40, 60_000);
 
   const app = express();
   app.disable('x-powered-by');
+  if (config.trustProxy) {
+    app.set('trust proxy', 1);
+  }
+  app.use((request, response, next) => {
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    response.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    const origin = request.headers.origin;
+    if (origin && allowedOriginSet.has(origin)) {
+      response.setHeader('Access-Control-Allow-Origin', origin);
+      response.setHeader('Access-Control-Allow-Credentials', 'true');
+      response.setHeader('Vary', 'Origin');
+      if (request.method === 'OPTIONS') {
+        response.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+        response.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+        response.setHeader('Access-Control-Max-Age', '600');
+        response.status(204).end();
+        return;
+      }
+    } else if (request.method === 'OPTIONS') {
+      response.status(403).json({ error: 'Origin not allowed' });
+      return;
+    }
+    if (request.path.startsWith('/api/')) {
+      response.setHeader('Cache-Control', 'no-store');
+    }
+    next();
+  });
   app.use(express.json({ limit: '16kb' }));
+
+  function useSecureCookie(request: Request): boolean {
+    return config.cookieSecure || (config.trustProxy && request.secure);
+  }
 
   function requireAdmin(request: Request, response: Response): boolean {
     if (!config.adminReviewToken) {
@@ -84,6 +148,14 @@ export function createApp(options: Partial<AuthServerOptions> = {}) {
     void request;
     const health: HealthResponse = { status: 'ok' };
     response.json(health);
+  });
+
+  app.get(READY_PATH, (_request, response) => {
+    if (!isDataDirectoryWritable(config.dataFile)) {
+      response.status(503).json({ status: 'not_ready' });
+      return;
+    }
+    response.json({ status: 'ready' });
   });
 
   app.get(AUTH_CONFIG_PATH, (_request, response) => {
@@ -132,7 +204,7 @@ export function createApp(options: Partial<AuthServerOptions> = {}) {
     });
     response.setHeader(
       'Set-Cookie',
-      `${SESSION_COOKIE}=${encodeURIComponent(sessionToken)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`,
+      buildSessionCookie(sessionToken, 2592000, useSecureCookie(request)),
     );
     const payload: SessionResponse = { user };
     response.status(200).json(payload);
@@ -141,7 +213,7 @@ export function createApp(options: Partial<AuthServerOptions> = {}) {
   app.post(AUTH_LOGOUT_PATH, (request, response) => {
     const token = parseCookie(request.headers.cookie, SESSION_COOKIE);
     store.logout(token);
-    response.setHeader('Set-Cookie', `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+    response.setHeader('Set-Cookie', buildSessionCookie('', 0, useSecureCookie(request)));
     const payload: SessionResponse = { user: null };
     response.json(payload);
   });

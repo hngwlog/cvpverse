@@ -1,0 +1,128 @@
+export interface PagesProxyEnv {
+  BACKEND_ORIGIN?: string;
+}
+
+export interface PagesProxyContext {
+  request: Request;
+  env: PagesProxyEnv;
+}
+
+const FORWARDED_REQUEST_HEADERS = [
+  'accept',
+  'accept-language',
+  'authorization',
+  'content-type',
+  'cookie',
+  'origin',
+  'user-agent',
+] as const;
+
+const FORWARDED_RESPONSE_HEADERS = [
+  'cache-control',
+  'content-type',
+  'etag',
+  'referrer-policy',
+  'retry-after',
+  'vary',
+  'x-content-type-options',
+] as const;
+
+function parseBackendOrigin(raw: string | undefined): URL | null {
+  if (!raw || !raw.trim()) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(raw.trim());
+  } catch {
+    return null;
+  }
+  const isLocalDev =
+    parsed.protocol === 'http:' &&
+    (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost');
+  if (parsed.protocol !== 'https:' && !isLocalDev) {
+    return null;
+  }
+  if (parsed.pathname !== '/' || parsed.search || parsed.hash) {
+    return null;
+  }
+  return parsed;
+}
+
+function jsonError(status: number, message: string): Response {
+  return new Response(JSON.stringify({ error: message }), {
+    status,
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'no-store',
+    },
+  });
+}
+
+export async function proxyToBackend(
+  context: PagesProxyContext,
+  fetchImpl: typeof fetch = fetch,
+): Promise<Response> {
+  const backendOrigin = parseBackendOrigin(context.env.BACKEND_ORIGIN);
+  if (!backendOrigin) {
+    return jsonError(503, 'BACKEND_ORIGIN is not configured with a valid https origin.');
+  }
+
+  const incomingUrl = new URL(context.request.url);
+  if (incomingUrl.pathname !== '/health' && !incomingUrl.pathname.startsWith('/api/')) {
+    return jsonError(404, 'Not found');
+  }
+
+  const upstreamUrl = new URL(`${incomingUrl.pathname}${incomingUrl.search}`, backendOrigin);
+  const upstreamHeaders = new Headers();
+  for (const name of FORWARDED_REQUEST_HEADERS) {
+    const value = context.request.headers.get(name);
+    if (value !== null) {
+      upstreamHeaders.set(name, value);
+    }
+  }
+  upstreamHeaders.set('x-forwarded-host', incomingUrl.host);
+  upstreamHeaders.set('x-forwarded-proto', incomingUrl.protocol.replace(':', ''));
+  const clientIp = context.request.headers.get('cf-connecting-ip');
+  if (clientIp) {
+    upstreamHeaders.set('x-forwarded-for', clientIp);
+  }
+
+  const method = context.request.method.toUpperCase();
+  const hasBody = method !== 'GET' && method !== 'HEAD';
+
+  try {
+    const upstreamResponse = await fetchImpl(upstreamUrl.toString(), {
+      method,
+      headers: upstreamHeaders,
+      body: hasBody ? context.request.body : undefined,
+      redirect: 'manual',
+    });
+
+    const responseHeaders = new Headers();
+    for (const name of FORWARDED_RESPONSE_HEADERS) {
+      const value = upstreamResponse.headers.get(name);
+      if (value !== null) {
+        responseHeaders.set(name, value);
+      }
+    }
+
+    const headersWithCookies = upstreamResponse.headers as Headers & {
+      getSetCookie?: () => string[];
+    };
+    const setCookies =
+      typeof headersWithCookies.getSetCookie === 'function'
+        ? headersWithCookies.getSetCookie()
+        : upstreamResponse.headers.get('set-cookie')
+          ? [upstreamResponse.headers.get('set-cookie') as string]
+          : [];
+    for (const cookie of setCookies) {
+      responseHeaders.append('set-cookie', cookie);
+    }
+
+    return new Response(upstreamResponse.body, {
+      status: upstreamResponse.status,
+      headers: responseHeaders,
+    });
+  } catch {
+    return jsonError(502, 'Backend service is temporarily unavailable.');
+  }
+}

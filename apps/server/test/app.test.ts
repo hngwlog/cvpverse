@@ -154,4 +154,74 @@ describe('HTTP API', () => {
     const afterLogout = (await (await fetch(`${baseUrl}${AUTH_SESSION_PATH}`, { headers: { cookie } })).json()) as { user: null };
     expect(afterLogout.user).toBeNull();
   });
+
+  it('exposes readiness check and security headers', async () => {
+    const readyRes = await fetch(`${baseUrl}/ready`);
+    expect(readyRes.status).toBe(200);
+    expect(await readyRes.json()).toEqual({ status: 'ready' });
+    expect(readyRes.headers.get('x-content-type-options')).toBe('nosniff');
+
+    const configRes = await fetch(`${baseUrl}${AUTH_CONFIG_PATH}`);
+    expect(configRes.headers.get('cache-control')).toBe('no-store');
+  });
+});
+
+describe('Cloud HTTP hardening (CORS allowlist and Secure cookies)', () => {
+  let server: Server;
+  let baseUrl: string;
+
+  beforeAll(async () => {
+    server = createApp({
+      allowedOrigins: ['https://chuyenvinhphuc.homes'],
+      trustProxy: true,
+      cookieSecure: true,
+    }).listen(0, '127.0.0.1');
+    await new Promise<void>((resolve, reject) => {
+      server.once('listening', resolve);
+      server.once('error', reject);
+    });
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('Server did not bind to a TCP port');
+    baseUrl = `http://127.0.0.1:${address.port}`;
+  });
+
+  afterAll(async () => {
+    if (server?.listening) {
+      await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    }
+  });
+
+  it('allows exact configured origin and rejects unlisted preflight origins', async () => {
+    const allowedPreflight = await fetch(`${baseUrl}${AUTH_CONFIG_PATH}`, {
+      method: 'OPTIONS',
+      headers: { origin: 'https://chuyenvinhphuc.homes' },
+    });
+    expect(allowedPreflight.status).toBe(204);
+    expect(allowedPreflight.headers.get('access-control-allow-origin')).toBe('https://chuyenvinhphuc.homes');
+    expect(allowedPreflight.headers.get('access-control-allow-credentials')).toBe('true');
+
+    const deniedPreflight = await fetch(`${baseUrl}${AUTH_CONFIG_PATH}`, {
+      method: 'OPTIONS',
+      headers: { origin: 'https://evil.example' },
+    });
+    expect(deniedPreflight.status).toBe(403);
+    expect(deniedPreflight.headers.get('access-control-allow-origin')).toBeNull();
+  });
+
+  it('marks session cookies as Secure when cookieSecure is enabled', async () => {
+    const login = await fetch(`${baseUrl}${AUTH_GMAIL_PATH}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: 'https://chuyenvinhphuc.homes' },
+      body: JSON.stringify({ email: 'cloud.cvp@gmail.com', displayName: 'Vân' }),
+    });
+    expect(login.status).toBe(200);
+    expect(login.headers.get('access-control-allow-origin')).toBe('https://chuyenvinhphuc.homes');
+    const setCookie = login.headers.get('set-cookie') ?? '';
+    expect(setCookie).toContain('HttpOnly');
+    expect(setCookie).toContain('SameSite=Lax');
+    expect(setCookie).toContain('Secure');
+
+    const logout = await fetch(`${baseUrl}${AUTH_LOGOUT_PATH}`, { method: 'POST' });
+    expect(logout.headers.get('set-cookie') ?? '').toContain('Secure');
+  });
 });
