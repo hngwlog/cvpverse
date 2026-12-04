@@ -14,6 +14,18 @@ import {
 } from './api';
 import { CampusOverview } from './CampusOverview';
 import { GameViewport } from './GameViewport';
+import { ChibiPreview, PlayerSetupModal } from './PlayerSetupModal';
+import {
+  formatClassCohort,
+  formatShortClassTag,
+  parseClassCohort,
+  readStoredGuestProfile,
+  roleLabel,
+  saveStoredGuestProfile,
+  type GuestProfile,
+  type PlayerAppearance,
+  type PlayerRole,
+} from './playerProfile';
 import { VerificationSection } from './VerificationSection';
 
 type ConnectionState = 'checking' | 'connected' | 'unavailable' | 'invalid';
@@ -97,17 +109,20 @@ function GuestIcon() {
 export function App() {
   const [connection, setConnection] = useState<ConnectionState>('checking');
   const [view, setView] = useState<View>('home');
-  const mapId = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('map') : null;
-  const campusPreview = mapId === 'campus-cvp';
-  const previewMap = campusPreview ? 'campus-cvp' : mapId === 'campus-asset-test' ? mapId : undefined;
-  const [guest, setGuest] = useState('');
-  const [name, setName] = useState('');
+  const requestedMap = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('map') : null;
+  const activeMap = requestedMap === 'demo' || requestedMap === 'campus-asset-test' ? requestedMap : 'campus-cvp';
+  const campusPreview = activeMap === 'campus-cvp';
+  const [guestProfile, setGuestProfile] = useState<GuestProfile>(() => readStoredGuestProfile());
+  const [guestEntered, setGuestEntered] = useState(() => Boolean(readStoredGuestProfile().displayName));
+  const [draftName, setDraftName] = useState('');
+  const [draftCohort, setDraftCohort] = useState('');
+  const [draftClassName, setDraftClassName] = useState('');
+  const [draftRole, setDraftRole] = useState<PlayerRole>('student');
+  const [draftAppearance, setDraftAppearance] = useState<PlayerAppearance>(() => readStoredGuestProfile().appearance);
   const [account, setAccount] = useState<UserProfileSummary | null>(null);
   const [authConfig, setAuthConfig] = useState<AuthConfigResponse>(DEFAULT_AUTH_CONFIG);
   const [dialog, setDialog] = useState<EntryDialog>(null);
   const [gmailEmail, setGmailEmail] = useState('');
-  const [gmailName, setGmailName] = useState('');
-  const [gmailCohort, setGmailCohort] = useState('');
   const [gmailError, setGmailError] = useState<string | null>(null);
   const [gmailBusy, setGmailBusy] = useState(false);
 
@@ -122,8 +137,12 @@ export function App() {
   const dialogRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
 
-  const activePlayerName = account?.displayName || guest || 'Người bạn';
-  const hasEntryIdentity = Boolean(account || guest);
+  const guestClassCohort = formatClassCohort(guestProfile.cohort, guestProfile.className);
+  const activeClassCohort = account?.classCohort || guestClassCohort;
+  const activeShortTag = formatShortClassTag(activeClassCohort);
+  const activeBaseName = account?.displayName || guestProfile.displayName || 'Người bạn';
+  const activePlayerName = activeShortTag ? `${activeBaseName} · ${activeShortTag}` : activeBaseName;
+  const hasEntryIdentity = Boolean(account || guestEntered);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -161,7 +180,7 @@ export function App() {
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') { setDialog(null); return; }
       if (event.key !== 'Tab' || !node) return;
-      const controls = Array.from(node.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled)'));
+      const controls = Array.from(node.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled)'));
       const first = controls[0]; const last = controls[controls.length - 1];
       if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
@@ -183,7 +202,7 @@ export function App() {
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') { event.preventDefault(); setGamePanel(null); return; }
       if (event.key !== 'Tab' || !node) return;
-      const controls = Array.from(node.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled)'));
+      const controls = Array.from(node.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled)'));
       const first = controls[0]; const last = controls[controls.length - 1];
       if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
@@ -208,21 +227,38 @@ export function App() {
 
   function openGuest() {
     openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    setName(guest);
+    setDraftName(guestProfile.displayName);
+    setDraftCohort(guestProfile.cohort);
+    setDraftClassName(guestProfile.className);
+    setDraftRole(guestProfile.role);
+    setDraftAppearance(guestProfile.appearance);
     setDialog('guest');
   }
 
   function openGmail() {
     openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setGmailError(null);
-    setGmailName(account?.displayName || guest || '');
-    setGmailCohort(account?.classCohort || '');
+    setDraftName(account?.displayName || guestProfile.displayName || '');
+    const parsed = parseClassCohort(account?.classCohort || guestClassCohort);
+    setDraftCohort(parsed.cohort);
+    setDraftClassName(parsed.className);
+    setDraftRole(guestProfile.role);
+    setDraftAppearance(guestProfile.appearance);
     setDialog('gmail');
   }
 
   function enterGuest(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setGuest(name.trim() || 'Người bạn');
+    const nextProfile: GuestProfile = {
+      displayName: draftName.trim() || 'Người bạn',
+      cohort: draftCohort,
+      className: draftClassName,
+      role: draftRole,
+      appearance: draftAppearance,
+    };
+    setGuestProfile(nextProfile);
+    setGuestEntered(true);
+    saveStoredGuestProfile(nextProfile);
     setDialog(null);
     setView('play');
   }
@@ -232,11 +268,21 @@ export function App() {
     setGmailError(null);
     setGmailBusy(true);
     try {
+      const combinedCohort = formatClassCohort(draftCohort, draftClassName);
       const user = await loginWithGmail({
         email: gmailEmail.trim(),
-        displayName: gmailName.trim() || 'Thành viên CVP',
-        classCohort: gmailCohort.trim() || undefined,
+        displayName: draftName.trim() || 'Thành viên CVP',
+        classCohort: combinedCohort || undefined,
       });
+      const updatedLocal: GuestProfile = {
+        displayName: user.displayName,
+        cohort: draftCohort,
+        className: draftClassName,
+        role: draftRole,
+        appearance: draftAppearance,
+      };
+      setGuestProfile(updatedLocal);
+      saveStoredGuestProfile(updatedLocal);
       setAccount(user);
       setDialog(null);
       setView('profile');
@@ -342,11 +388,18 @@ export function App() {
       </section>}
 
       {view === 'play' && <section className="immersive-game" ref={gameShellRef} aria-label="Thế giới thử nghiệm">
-        <GameViewport active={!dialog && !gamePanel} reducedMotion={reducedMotion} mapId={previewMap} guestName={activePlayerName}>
+        <GameViewport
+          active={!dialog && !gamePanel}
+          reducedMotion={reducedMotion}
+          mapId={activeMap}
+          guestName={activePlayerName}
+          playerAppearance={guestProfile.appearance}
+        >
           <div className="immersive-identity">
             <Brand />
             <span>
-              {account ? account.displayName : `Khách: ${guest || 'Người bạn'}`}
+              {account ? account.displayName : `Khách: ${guestProfile.displayName || 'Người bạn'}`}
+              {activeShortTag && <em className="hud-cohort-tag"> · {activeShortTag}</em>}
               {account?.verificationStatus === 'verified' && <strong className="hud-verified-badge" aria-label="Đã xác thực CVP"> ✓ CVP</strong>}
             </span>
           </div>
@@ -369,36 +422,43 @@ export function App() {
       {view === 'profile' && <section className="page-width inner-page narrow">
         <p className="eyebrow">MỘT CHÚT VỀ BẠN</p>
         <h1>Góc <em>của mình.</em></h1>
-        <p className="lead">Quản lý biệt danh, đăng nhập Gmail và gửi yêu cầu nhận huy hiệu xác thực qua Messenger.</p>
+        <p className="lead">Quản lý nhân vật, niên khóa, lớp chuyên, đăng nhập Gmail và huy hiệu xác thực qua Messenger.</p>
 
         <div className="panel profile-panel">
-          <div className="avatar" aria-hidden="true">{account?.verificationStatus === 'verified' ? '✓' : '✦'}</div>
+          <div className="avatar avatar-chibi" aria-hidden="true">
+            <ChibiPreview appearance={guestProfile.appearance} size={78} />
+          </div>
           <div className="profile-meta">
             <div className="profile-badges">
               <span className="badge">{account ? 'TÀI KHOẢN GMAIL' : 'KHÁCH GHÉ THĂM'}</span>
+              <span className="badge">{roleLabel(guestProfile.role).toUpperCase()}</span>
               {account?.verificationStatus === 'verified' && (
                 <span className="badge status-verified">✓ {account.badgeLabel ?? 'CVP đã xác thực'}</span>
               )}
             </div>
-            <h2>{account ? account.displayName : (guest || 'Người bạn mới')}</h2>
+            <h2>{account ? account.displayName : (guestProfile.displayName || 'Người bạn mới')}</h2>
             {account ? (
               <p>
-                {account.classCohort ? `Khóa / Lớp: ${account.classCohort} · ` : ''}
+                {activeClassCohort ? `Khóa / Lớp: ${activeClassCohort} · ` : ''}
                 Email đăng nhập được giữ kín và không hiển thị công khai.
               </p>
             ) : (
-              <p>{guest ? 'Tên khách chỉ tồn tại trong phiên hiện tại trên thiết bị này.' : 'Chọn vào nhanh với tư cách khách hoặc đăng nhập bằng Gmail.'}</p>
+              <p>
+                {activeClassCohort ? `Khóa / Lớp: ${activeClassCohort} · ` : ''}
+                {guestEntered ? 'Thông tin khách và ngoại hình nhân vật được lưu cục bộ trên thiết bị này.' : 'Chọn vào nhanh với tư cách khách hoặc đăng nhập bằng Gmail.'}
+              </p>
             )}
             <div className="profile-actions">
               {account ? (
                 <>
                   <button className="button button-small" onClick={() => navigate('play')}>Vào khuôn viên →</button>
+                  <button className="button button-small button-outline" onClick={openGuest}>Chỉnh nhân vật</button>
                   <button className="button button-small button-outline" onClick={() => void handleLogout()}>Đăng xuất</button>
                 </>
               ) : (
                 <>
                   <button className="button button-small" onClick={openGmail}>Đăng nhập bằng Gmail →</button>
-                  <button className="button button-small button-outline" onClick={openGuest}>{guest ? 'Đổi tên khách' : 'Chọn tên khách'}</button>
+                  <button className="button button-small button-outline" onClick={openGuest}>{guestEntered ? 'Chỉnh thông tin & nhân vật' : 'Thiết lập nhân vật khách'}</button>
                 </>
               )}
             </div>
@@ -419,67 +479,28 @@ export function App() {
 
     {view !== 'play' && view !== 'home' && <footer className="site-footer"><div className="page-width footer-inner"><div><Brand /><p>Dù đi đâu, CVP vẫn là nhà.</p></div><div className="footer-status" aria-label="Trạng thái ứng dụng"><p><span className="dot ready" />Giao diện đã sẵn sàng.</p><p role="status"><span className={`dot ${connection === 'connected' ? 'ready' : ''}`} />{messages[connection]}</p></div><p className="independent">CVPverse là dự án độc lập do cộng đồng thực hiện, không phải sản phẩm chính thức của nhà trường.</p></div></footer>}
 
-    {dialog === 'guest' && <div className="dialog-backdrop"><div className="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" aria-describedby="dialog-description" ref={dialogRef}>
-      <button className="close" type="button" onClick={() => setDialog(null)} aria-label="Đóng">×</button>
-      <p className="eyebrow">CHẾ ĐỘ KHÁCH · KHÔNG CẦN TÀI KHOẢN</p>
-      <h2 id="dialog-title">Bạn muốn được gọi là gì?</h2>
-      <p id="dialog-description">Chọn một biệt danh cho chuyến ghé thăm. Tên chỉ dùng trong phiên này và không được gửi lên máy chủ.</p>
-      <form onSubmit={enterGuest}>
-        <label htmlFor="guest-name">Tên của bạn <span>(không bắt buộc)</span></label>
-        <input id="guest-name" value={name} onChange={e => setName(e.target.value)} maxLength={30} placeholder="Ví dụ: Mây" autoComplete="off" />
-        <p className="form-hint">Đừng dùng thông tin cá nhân nhé.</p>
-        <button className="button" type="submit">Tiếp tục với tư cách khách →</button>
-      </form>
-      <p className="dialog-note">Khách có thể khám phá khuôn viên công khai; đăng nhập Gmail ở trang chủ để lưu hồ sơ và xin huy hiệu xác thực.</p>
-    </div></div>}
-
-    {dialog === 'gmail' && <div className="dialog-backdrop"><div className="dialog" role="dialog" aria-modal="true" aria-labelledby="gmail-dialog-title" aria-describedby="gmail-dialog-desc" ref={dialogRef}>
-      <button className="close" type="button" onClick={() => setDialog(null)} aria-label="Đóng">×</button>
-      <p className="eyebrow">ĐĂNG NHẬP BẰNG GMAIL</p>
-      <h2 id="gmail-dialog-title">Vào bằng tài khoản Gmail</h2>
-      <p id="gmail-dialog-desc">
-        Email chỉ dùng làm khóa tài khoản và <strong>không hiển thị công khai</strong>. Sau khi đăng nhập, bạn sẽ nhận mã riêng để gửi xác thực qua Messenger.
-      </p>
-      {authConfig.devGmailLoginEnabled && (
-        <p className="dev-auth-banner">Chế độ phát triển cục bộ · Chưa gắn Google OAuth Client ID (chỉ dùng thử nghiệm trên máy cục bộ).</p>
-      )}
-      <form onSubmit={e => void enterGmail(e)}>
-        <label htmlFor="gmail-email">Địa chỉ Gmail</label>
-        <input
-          id="gmail-email"
-          type="email"
-          value={gmailEmail}
-          onChange={e => setGmailEmail(e.target.value)}
-          maxLength={120}
-          placeholder="ten.cua.ban@gmail.com"
-          autoComplete="email"
-          required
-        />
-        <label htmlFor="gmail-name">Biệt danh hiển thị</label>
-        <input
-          id="gmail-name"
-          value={gmailName}
-          onChange={e => setGmailName(e.target.value)}
-          maxLength={30}
-          placeholder="Ví dụ: Mây"
-          autoComplete="nickname"
-          required
-        />
-        <label htmlFor="gmail-cohort">Khóa / Lớp chuyên <span>(không bắt buộc)</span></label>
-        <input
-          id="gmail-cohort"
-          value={gmailCohort}
-          onChange={e => setGmailCohort(e.target.value)}
-          maxLength={24}
-          placeholder="Ví dụ: K32 · Tin"
-          autoComplete="off"
-        />
-        {gmailError && <p className="form-error" role="alert">{gmailError}</p>}
-        <button className="button" type="submit" disabled={gmailBusy}>
-          {gmailBusy ? 'Đang đăng nhập…' : 'Đăng nhập bằng Gmail →'}
-        </button>
-      </form>
-      <p className="dialog-note">Đăng nhập Gmail không tự động xác minh bạn là học sinh CVP; huy hiệu được admin duyệt thủ công qua Messenger.</p>
-    </div></div>}
+    {dialog && (
+      <PlayerSetupModal
+        mode={dialog}
+        dialogRef={dialogRef}
+        authConfig={authConfig}
+        displayName={draftName}
+        onDisplayNameChange={setDraftName}
+        cohort={draftCohort}
+        onCohortChange={setDraftCohort}
+        className={draftClassName}
+        onClassNameChange={setDraftClassName}
+        role={draftRole}
+        onRoleChange={setDraftRole}
+        appearance={draftAppearance}
+        onAppearanceChange={patch => setDraftAppearance(prev => ({ ...prev, ...patch }))}
+        gmailEmail={gmailEmail}
+        onGmailEmailChange={setGmailEmail}
+        gmailError={gmailError}
+        gmailBusy={gmailBusy}
+        onClose={() => setDialog(null)}
+        onSubmit={dialog === 'gmail' ? e => void enterGmail(e) : enterGuest}
+      />
+    )}
   </div>;
 }

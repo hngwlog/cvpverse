@@ -17,7 +17,8 @@ test('clean landing page supports Gmail login and Messenger verification flow wi
   await expect(dialog).toBeVisible();
   await dialog.getByLabel('Địa chỉ Gmail').fill(email);
   await dialog.getByLabel('Biệt danh hiển thị').fill('Linh Chi');
-  await dialog.getByLabel(/Khóa \/ Lớp chuyên/).fill('K31 · Văn');
+  await dialog.getByLabel('Niên khóa').selectOption('K28');
+  await dialog.getByLabel('Lớp chuyên').selectOption('Chuyên Văn');
   await dialog.getByRole('button', { name: /Đăng nhập bằng Gmail/ }).click();
 
   await expect(dialog).toBeHidden();

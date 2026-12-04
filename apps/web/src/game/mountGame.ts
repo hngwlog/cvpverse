@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import type { PlayerAppearance } from '../playerProfile';
 import { createCampusAtmosphere, createChibiPlayerTextures, type AtmosphereHandle } from './campusAtmosphere';
 import { moveWithCollision, normalize, type Vector } from './movement';
 import { createCollisionGrid } from './movement';
@@ -11,6 +12,7 @@ type Callbacks = {
   reducedMotion?: boolean;
   mapId?: string;
   guestName?: string;
+  playerAppearance?: PlayerAppearance;
   onLandmark?: (name: string | null) => void;
 };
 type GameHandle = { setInput: (vector: Vector) => void; setActive: (active: boolean) => void; destroy: () => void };
@@ -115,7 +117,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     }
     private createTextures() {
       // Original procedural chibi placeholder character, intentionally replaceable by M07 sprites.
-      createChibiPlayerTextures(this);
+      createChibiPlayerTextures(this, callbacks.playerAppearance);
       this.scene.start('Campus');
     }
   }
@@ -148,7 +150,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
       this.playerShadow = this.add.image(this.position.x, this.position.y - 1, 'player-shadow').setOrigin(0.5, 0.5).setDepth(-0.35);
       this.player = this.add.image(this.position.x, this.position.y, 'player-down-0').setOrigin(0.5, 1);
       if (callbacks.guestName && typeof this.add.text === 'function') {
-        const alias = callbacks.guestName.trim().slice(0, 24);
+        const alias = callbacks.guestName.trim().slice(0, 30);
         if (alias) {
           this.nameplate = this.add.text(this.position.x, this.position.y - 40, alias, {
             fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',

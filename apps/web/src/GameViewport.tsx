@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { PlayerAppearance } from './playerProfile';
 import { campusLandmarkName } from './game/campusLabels';
 
 type GameHandle = { setInput(vector: { x: number; y: number }): void; setActive(active: boolean): void; destroy(): void };
 type GameStatus = 'loading' | 'ready' | 'error';
 
-export function GameViewport({ active, reducedMotion, mapId, guestName, children }: { active: boolean; reducedMotion: boolean; mapId?: string; guestName?: string; children: ReactNode }) {
+export function GameViewport({ active, reducedMotion, mapId, guestName, playerAppearance, children }: { active: boolean; reducedMotion: boolean; mapId?: string; guestName?: string; playerAppearance?: PlayerAppearance; children: ReactNode }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const gameRef = useRef<GameHandle | null>(null);
   const pointerRef = useRef<number | null>(null);
@@ -39,6 +40,7 @@ export function GameViewport({ active, reducedMotion, mapId, guestName, children
         const game = mountGame(containerRef.current, {
           mapId,
           guestName,
+          playerAppearance,
           onLandmark: mapId === 'campus-cvp' ? setLandmark : undefined,
           reducedMotion: reducedMotion || systemReducedMotion,
           onReady: () => {
@@ -55,7 +57,7 @@ export function GameViewport({ active, reducedMotion, mapId, guestName, children
       }
     }).catch(fail);
     return () => { cancelled = true; gameRef.current?.destroy(); gameRef.current = null; };
-  }, [attempt, guestName, mapId, reducedMotion, systemReducedMotion]);
+  }, [attempt, guestName, mapId, playerAppearance, reducedMotion, systemReducedMotion]);
 
   useEffect(() => {
     gameRef.current?.setActive(active);

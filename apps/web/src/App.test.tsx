@@ -99,12 +99,52 @@ describe('giao diện khách', () => {
     await act(async () => container.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
     expect(container.textContent).toContain('Khách: Mây');
     expect(container.querySelector('[role="dialog"]')).toBeNull();
-    expect(container.textContent).toContain('Cảnh hư cấu');
+    expect(container.textContent).toContain('CVP mô phỏng');
     expect(container.querySelector('[aria-label="Khu vực trò chơi thử nghiệm"]')).not.toBeNull();
     expect(game.mount).toHaveBeenCalledOnce();
+    expect(game.mount).toHaveBeenCalledWith(expect.any(HTMLElement), expect.objectContaining({ mapId: 'campus-cvp' }));
     const home = Array.from(container.querySelectorAll('button')).find(item => item.textContent?.includes('Về trang chủ'));
     await act(async () => home?.click());
     expect(game.destroy).toHaveBeenCalledOnce();
+  });
+
+  it('cho phép chọn niên khóa, lớp chuyên và ngoại hình chibi rồi truyền vào bản đồ CVP', async () => {
+    await render();
+    const button = Array.from(container.querySelectorAll('button')).find(item => item.textContent?.includes('Vào nhanh bằng Chế độ Khách'));
+    await act(async () => button?.click());
+    const nameInput = container.querySelector<HTMLInputElement>('#guest-name');
+    const cohortSelect = container.querySelector<HTMLSelectElement>('#guest-cohort');
+    const classSelect = container.querySelector<HTMLSelectElement>('#guest-class');
+    if (!nameInput || !cohortSelect || !classSelect) throw new Error('Missing setup controls');
+    const inputSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    const selectSetter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
+    const femaleBtn = Array.from(container.querySelectorAll('button')).find(item => item.textContent === 'Nữ');
+    const hairBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Tóc nâu hạt dẻ"]');
+    await act(async () => {
+      inputSetter?.call(nameInput, 'An');
+      nameInput.dispatchEvent(new Event('input', { bubbles: true }));
+      selectSetter?.call(cohortSelect, 'K28');
+      cohortSelect.dispatchEvent(new Event('change', { bubbles: true }));
+      selectSetter?.call(classSelect, 'Chuyên Tin');
+      classSelect.dispatchEvent(new Event('change', { bubbles: true }));
+      femaleBtn?.click();
+      hairBtn?.click();
+    });
+    expect(container.querySelector('.setup-id-card')?.textContent).toContain('K28 · Chuyên Tin');
+    await act(async () => container.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    expect(container.textContent).toContain('Khách: An');
+    expect(container.textContent).toContain('K28 · Tin');
+    expect(game.mount).toHaveBeenCalledWith(
+      expect.any(HTMLElement),
+      expect.objectContaining({
+        mapId: 'campus-cvp',
+        guestName: 'An · K28 · Tin',
+        playerAppearance: expect.objectContaining({
+          gender: 'female',
+          hairColor: '#6e442c',
+        }),
+      }),
+    );
   });
 
   it('tạm dừng điều khiển khi mở hướng dẫn và trả tiêu điểm khi đóng', async () => {
@@ -284,17 +324,21 @@ describe('giao diện khách', () => {
 
     const emailInput = container.querySelector<HTMLInputElement>('#gmail-email');
     const nameInput = container.querySelector<HTMLInputElement>('#gmail-name');
-    const cohortInput = container.querySelector<HTMLInputElement>('#gmail-cohort');
-    if (!emailInput || !nameInput || !cohortInput) throw new Error('Missing Gmail inputs');
+    const cohortSelect = container.querySelector<HTMLSelectElement>('#gmail-cohort');
+    const classSelect = container.querySelector<HTMLSelectElement>('#gmail-class');
+    if (!emailInput || !nameInput || !cohortSelect || !classSelect) throw new Error('Missing Gmail inputs');
 
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    const selectSetter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
     await act(async () => {
       setter?.call(emailInput, 'minhanh.cvp@gmail.com');
       emailInput.dispatchEvent(new Event('input', { bubbles: true }));
       setter?.call(nameInput, 'Minh Anh');
       nameInput.dispatchEvent(new Event('input', { bubbles: true }));
-      setter?.call(cohortInput, 'K33 · Toán');
-      cohortInput.dispatchEvent(new Event('input', { bubbles: true }));
+      selectSetter?.call(cohortSelect, 'K28');
+      cohortSelect.dispatchEvent(new Event('change', { bubbles: true }));
+      selectSetter?.call(classSelect, 'Chuyên Toán');
+      classSelect.dispatchEvent(new Event('change', { bubbles: true }));
     });
     await act(async () => container.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
 

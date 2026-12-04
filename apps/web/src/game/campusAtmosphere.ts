@@ -1,4 +1,10 @@
 import type Phaser from 'phaser';
+import {
+  DEFAULT_APPEARANCE,
+  hexToColorNumber,
+  lightenColor,
+  type PlayerAppearance,
+} from '../playerProfile';
 import type { GameMap, MapLayer, MapObject } from './mapValidator.mjs';
 
 export type AtmosphereHandle = {
@@ -139,7 +145,16 @@ function findBoulevardCenterY(map: GameMap, pathsLayer: MapLayer | undefined): n
 }
 
 /** Generate original, sunlit chibi placeholder textures (replaceable in M07; no official uniform/insignia). */
-export function createChibiPlayerTextures(scene: Phaser.Scene): void {
+export function createChibiPlayerTextures(
+  scene: Phaser.Scene,
+  appearance: PlayerAppearance = DEFAULT_APPEARANCE,
+): void {
+  const textures = scene.textures as { exists?: (key: string) => boolean; remove?: (key: string) => void } | undefined;
+  const resetTexture = (key: string) => {
+    if (textures?.exists?.(key)) textures.remove?.(key);
+  };
+
+  resetTexture('player-shadow');
   const shadow = scene.make.graphics({ x: 0, y: 0 }) as GraphicsWithCurves;
   shadow.fillStyle(0x1b372c, 0.28);
   drawOval(shadow, 12, 5, 22, 9);
@@ -147,20 +162,31 @@ export function createChibiPlayerTextures(scene: Phaser.Scene): void {
   shadow.destroy();
 
   const outline = 0x1e2f44;
-  const hair = 0x24364e;
-  const hairHi = 0x3f5878;
-  const skin = 0xf9cda8;
+  const hair = hexToColorNumber(appearance.hairColor, 0x24364e);
+  const hairHi = lightenColor(hair, 32);
+  const skin = hexToColorNumber(appearance.skinColor, 0xf9cda8);
   const cheek = 0xf28d96;
   const shirt = 0xfcfaf2;
-  const collar = 0x4b8ea8;
+  const collar = hexToColorNumber(appearance.accentColor, 0x4b8ea8);
   const pants = 0x3b5c80;
   const shoe = 0x26384d;
+  const isFemale = appearance.gender === 'female';
 
   for (const direction of ['down', 'up', 'left', 'right'] as const) {
     for (let frame = 0; frame < 4; frame += 1) {
+      const textureKey = `player-${direction}-${frame}`;
+      resetTexture(textureKey);
       const g = scene.make.graphics({ x: 0, y: 0 }) as GraphicsWithCurves;
       const step = frame === 1 ? -1 : frame === 3 ? 1 : 0;
       const bob = step !== 0 ? -1 : 0;
+
+      // Back hair flow for female hairstyle
+      if (isFemale && direction !== 'up') {
+        g.fillStyle(outline, 1);
+        g.fillRect(6, 12 + bob, 20, 12);
+        g.fillStyle(hair, 1);
+        g.fillRect(7, 13 + bob, 18, 10);
+      }
 
       // Shoes & legs
       g.fillStyle(outline, 1);
@@ -207,16 +233,16 @@ export function createChibiPlayerTextures(scene: Phaser.Scene): void {
 
       if (direction === 'up') {
         g.fillStyle(hair, 1);
-        g.fillRect(8, 8 + bob, 16, 10);
+        g.fillRect(8, 8 + bob, 16, isFemale ? 15 : 10);
         g.fillStyle(hairHi, 1);
         g.fillRect(11, 6 + bob, 7, 2);
       } else {
         // Side bangs
         g.fillStyle(hair, 1);
-        g.fillRect(8, 8 + bob, 2, 7);
-        g.fillRect(22, 8 + bob, 2, 7);
-        if (direction === 'left') g.fillRect(19, 8 + bob, 4, 9);
-        if (direction === 'right') g.fillRect(9, 8 + bob, 4, 9);
+        g.fillRect(8, 8 + bob, 2, isFemale ? 12 : 7);
+        g.fillRect(22, 8 + bob, 2, isFemale ? 12 : 7);
+        if (direction === 'left') g.fillRect(19, 8 + bob, 4, isFemale ? 13 : 9);
+        if (direction === 'right') g.fillRect(9, 8 + bob, 4, isFemale ? 13 : 9);
 
         // Expressive eyes, highlights, rosy cheeks & smile
         const shiftX = direction === 'left' ? -2 : direction === 'right' ? 2 : 0;
@@ -233,7 +259,7 @@ export function createChibiPlayerTextures(scene: Phaser.Scene): void {
         g.fillRect(15 + shiftX, 16 + bob, 2, 1);
       }
 
-      g.generateTexture(`player-${direction}-${frame}`, 32, 36);
+      g.generateTexture(textureKey, 32, 36);
       g.destroy();
     }
   }

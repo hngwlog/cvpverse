@@ -70,10 +70,15 @@ test('guest journey, settings and reload', async ({ page }) => {
   await expect(dialog).toBeVisible();
   await expect(page.getByLabel('Tên của bạn')).toBeFocused();
   await page.getByLabel('Tên của bạn').fill('Mây');
+  await page.getByLabel('Niên khóa').selectOption('K28');
+  await page.getByLabel('Lớp chuyên').selectOption('Chuyên Tin');
+  await dialog.getByRole('button', { name: 'Nữ', exact: true }).click();
   await dialog.getByRole('button', { name: /Tiếp tục với tư cách khách/ }).click();
   await expect(page.getByText('Khách: Mây')).toBeVisible();
+  await expect(page.locator('.immersive-identity')).toContainText('K28 · Tin');
   await expect(page.locator('.game-viewport canvas')).toHaveCount(1);
-  await expect(page.getByText('Cảnh hư cấu · Không phải khuôn viên CVP')).toBeVisible();
+  await expect(page.getByText('CVP mô phỏng · Hiện trạng chưa xác minh')).toBeVisible();
+  await expect(page.getByText('Cổng chính · vị trí mô phỏng')).toBeVisible();
   await page.getByRole('navigation', { name: 'Điều khiển trò chơi' }).getByRole('button', { name: 'Cài đặt' }).click();
   await page.getByRole('switch', { name: /Giảm chuyển động/ }).check();
   await page.reload();
