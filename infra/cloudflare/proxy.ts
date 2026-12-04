@@ -15,12 +15,14 @@ const FORWARDED_REQUEST_HEADERS = [
   'cookie',
   'origin',
   'user-agent',
+  'x-cvp-account',
 ] as const;
 
 const FORWARDED_RESPONSE_HEADERS = [
   'cache-control',
   'content-type',
   'etag',
+  'location',
   'referrer-policy',
   'retry-after',
   'vary',
@@ -107,13 +109,12 @@ export async function proxyToBackend(
 
     const headersWithCookies = upstreamResponse.headers as Headers & {
       getSetCookie?: () => string[];
+      getAll?: (name: string) => string[];
     };
-    const setCookies =
-      typeof headersWithCookies.getSetCookie === 'function'
-        ? headersWithCookies.getSetCookie()
-        : upstreamResponse.headers.get('set-cookie')
-          ? [upstreamResponse.headers.get('set-cookie') as string]
-          : [];
+    // Workers can expose getAll for Set-Cookie instead of getSetCookie.
+    const combinedCookie = headersWithCookies.get('set-cookie');
+    const setCookies = headersWithCookies.getSetCookie?.() ?? headersWithCookies.getAll?.('Set-Cookie') ??
+      (combinedCookie ? [combinedCookie] : []);
     for (const cookie of setCookies) {
       responseHeaders.append('set-cookie', cookie);
     }

@@ -1,16 +1,15 @@
 import {
+  AUTH_GOOGLE_PATH,
   HEALTH_PATH,
   isHealthResponse,
+  normalizeAlias,
   type AuthConfigResponse,
-  type UserProfileSummary,
 } from '@cvpverse/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   DEFAULT_AUTH_CONFIG,
   fetchAuthConfig,
-  fetchSession,
   loginWithGmail,
-  logoutSession,
 } from './api';
 import { CampusOverview } from './CampusOverview';
 import { GameViewport, type GameViewportHandle } from './GameViewport';
@@ -18,6 +17,7 @@ import { getRoomDefinition, type RoomDefinition } from './game/rooms';
 import { ChibiPreview, PlayerSetupModal } from './PlayerSetupModal';
 import { readOrCreateCardId } from './communityCard';
 import {
+  DEFAULT_APPEARANCE,
   formatClassCohort,
   formatShortClassTag,
   parseClassCohort,
@@ -28,11 +28,12 @@ import {
   type PlayerAppearance,
   type PlayerRole,
 } from './playerProfile';
+import { useAccountSession } from './useAccountSession';
 import { VerificationSection } from './VerificationSection';
 
 type ConnectionState = 'checking' | 'connected' | 'unavailable' | 'invalid';
 type View = 'home' | 'play' | 'profile' | 'settings';
-type EntryDialog = 'guest' | 'gmail' | null;
+type EntryDialog = 'guest' | 'gmail' | 'account' | null;
 
 const messages: Record<ConnectionState, string> = {
   checking: 'Đang kiểm tra kết nối máy chủ…',
@@ -40,6 +41,12 @@ const messages: Record<ConnectionState, string> = {
   unavailable: 'Chưa kết nối được máy chủ.',
   invalid: 'Máy chủ trả về dữ liệu không hợp lệ.',
 };
+
+const ACCOUNT_CHANGE_KEY = 'cvp-account-change';
+
+function notifyOtherTabsOfAccountChange() {
+  try { localStorage.setItem(ACCOUNT_CHANGE_KEY, crypto.randomUUID()); } catch { /* Focus also revalidates the session. */ }
+}
 
 function readPreference(key: string): boolean {
   try { return localStorage.getItem(key) === 'true'; } catch { return false; }
@@ -84,7 +91,7 @@ function CvpEmblem() {
   );
 }
 
-function GmailIcon() {
+function GoogleIcon() {
   return (
     <span className="option-icon option-icon-gmail" aria-hidden="true">
       <svg viewBox="0 0 24 24" width="20" height="20">
@@ -108,9 +115,35 @@ function GuestIcon() {
   );
 }
 
+function GuestProfileImport({ guestProfile, busy, onImport }: {
+  guestProfile: GuestProfile;
+  busy: boolean;
+  onImport: () => Promise<boolean>;
+}) {
+  const [consent, setConsent] = useState(false);
+  const alias = normalizeAlias(guestProfile.displayName);
+  const classCohort = formatClassCohort(guestProfile.cohort, guestProfile.className);
+  return <section className="panel settings-panel" aria-labelledby="import-profile-title">
+    <h2 id="import-profile-title">Sao chép hồ sơ khách</h2>
+    <p className="setting-note">Chỉ sao chép nếu hồ sơ khách{alias ? ` “${alias}”` : ''} trên thiết bị này là của bạn{classCohort ? ` (${classCohort})` : ''}.</p>
+    {!alias && <p className="setting-note">Biệt danh khách không hợp lệ. Hãy tạo hồ sơ tài khoản mới.</p>}
+    <form onSubmit={event => {
+      event.preventDefault();
+      if (consent && !busy) void onImport();
+    }}>
+      <label className="setup-card-consent">
+        <input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} disabled={busy || !alias} />
+        Tôi đồng ý lưu biệt danh, ngoại hình và lớp/niên khóa đã chọn vào tài khoản này
+      </label>
+      <button className="button button-small" type="submit" disabled={!consent || busy || !alias}>Sao chép vào tài khoản</button>
+    </form>
+  </section>;
+}
+
 export function App() {
   const [connection, setConnection] = useState<ConnectionState>('checking');
-  const [view, setView] = useState<View>('home');
+  const [oauthResult] = useState(() => new URLSearchParams(window.location.search).get('auth'));
+  const [view, setView] = useState<View>(() => oauthResult === 'success' ? 'profile' : 'home');
   const requestedMap = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('map') : null;
   const activeMap = requestedMap === 'demo' || requestedMap === 'campus-asset-test' ? requestedMap : 'campus-cvp';
   const campusPreview = activeMap === 'campus-cvp';
@@ -122,9 +155,13 @@ export function App() {
   const [draftClassName, setDraftClassName] = useState('');
   const [draftRole, setDraftRole] = useState<PlayerRole>('student');
   const [draftAppearance, setDraftAppearance] = useState<PlayerAppearance>(() => readStoredGuestProfile().appearance);
-  const [account, setAccount] = useState<UserProfileSummary | null>(null);
+  const {
+    legacyAccount, setLegacyAccount, googleAccount, refresh: refreshSession, save: saveProfile,
+    logout, busy: accountBusy, error: accountError,
+  } = useAccountSession();
   const [authConfig, setAuthConfig] = useState<AuthConfigResponse>(DEFAULT_AUTH_CONFIG);
   const [dialog, setDialog] = useState<EntryDialog>(null);
+  const [draftAccountId, setDraftAccountId] = useState<string>();
   const [gmailEmail, setGmailEmail] = useState('');
   const [gmailError, setGmailError] = useState<string | null>(null);
   const [gmailBusy, setGmailBusy] = useState(false);
@@ -143,12 +180,21 @@ export function App() {
   const openerRef = useRef<HTMLElement | null>(null);
   const handleRoomChange = useCallback((room: RoomDefinition) => { setActiveRoom(room); }, []);
 
+  const fixtureEnabled = import.meta.env.DEV && authConfig.devGmailLoginEnabled;
+  const account = fixtureEnabled ? legacyAccount : null;
+  const googleEnabled = authConfig.googleOAuthEnabled === true;
+  const googleSignedIn = Boolean(googleAccount);
+  const activeDialog = dialog === 'account' && draftAccountId !== googleAccount?.identity.id ? null : dialog;
+  const googleProfile = googleAccount?.profile;
   const guestClassCohort = formatClassCohort(guestProfile.cohort, guestProfile.className);
-  const activeClassCohort = account?.classCohort || guestClassCohort;
+  const activeClassCohort = googleAccount
+    ? formatClassCohort(googleProfile?.cohort ?? '', googleProfile?.className ?? '')
+    : account?.classCohort || guestClassCohort;
   const activeShortTag = formatShortClassTag(activeClassCohort);
-  const activeBaseName = account?.displayName || guestProfile.displayName || 'Người bạn';
-  const accountEnabled = authConfig.devGmailLoginEnabled;
-  const hasEntryIdentity = Boolean(account || guestEntered);
+  const activeBaseName = (googleAccount ? googleProfile?.displayName : account?.displayName || guestProfile.displayName) || 'Người bạn';
+  const activeAppearance = googleAccount ? googleProfile?.appearance ?? DEFAULT_APPEARANCE : guestProfile.appearance;
+  const signedIn = Boolean(googleAccount || account);
+  const hasEntryIdentity = signedIn || guestEntered;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -162,25 +208,54 @@ export function App() {
       } catch { if (!controller.signal.aborted) setConnection('unavailable'); }
     }
     async function hydrateAuth() {
-      const [cfg, user] = await Promise.all([
-        fetchAuthConfig(controller.signal),
-        fetchSession(controller.signal),
-      ]);
+      const cfg = await fetchAuthConfig(controller.signal);
       if (controller.signal.aborted) return;
       setAuthConfig(cfg);
-      if (cfg.devGmailLoginEnabled && user) setAccount(user);
     }
     void checkHealth();
     void hydrateAuth();
+    void refreshSession(controller.signal);
     return () => controller.abort();
-  }, []);
+  }, [refreshSession]);
+
+  useEffect(() => {
+    if (oauthResult !== 'success' && oauthResult !== 'error') return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete('auth');
+    window.history.replaceState(window.history.state, '', url);
+    if (oauthResult === 'success') notifyOtherTabsOfAccountChange();
+  }, [oauthResult]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const checkSession = () => { if (!document.hidden) void refreshSession(controller.signal); };
+    const checkRestoredSession = (event: PageTransitionEvent) => {
+      if (event.persisted) void refreshSession(controller.signal, true);
+    };
+    const checkAccountChange = (event: StorageEvent) => {
+      if (event.key === ACCOUNT_CHANGE_KEY) void refreshSession(controller.signal, true);
+    };
+    window.addEventListener('focus', checkSession);
+    window.addEventListener('pageshow', checkRestoredSession);
+    window.addEventListener('storage', checkAccountChange);
+    document.addEventListener('visibilitychange', checkSession);
+    const timer = googleEnabled ? window.setInterval(checkSession, 60_000) : undefined;
+    return () => {
+      controller.abort();
+      window.removeEventListener('focus', checkSession);
+      window.removeEventListener('pageshow', checkRestoredSession);
+      window.removeEventListener('storage', checkAccountChange);
+      document.removeEventListener('visibilitychange', checkSession);
+      window.clearInterval(timer);
+    };
+  }, [googleEnabled, refreshSession]);
 
   useEffect(() => {
     try { localStorage.setItem('cvp-sound', String(sound)); localStorage.setItem('cvp-reduced-motion', String(reducedMotion)); } catch { /* Storage is optional. */ }
   }, [sound, reducedMotion]);
 
   useEffect(() => {
-    if (!dialog) return;
+    if (!activeDialog) return;
     const node = dialogRef.current;
     node?.querySelector<HTMLInputElement>('form input')?.focus();
     function onKeyDown(event: KeyboardEvent) {
@@ -193,7 +268,7 @@ export function App() {
     }
     document.addEventListener('keydown', onKeyDown);
     return () => { document.removeEventListener('keydown', onKeyDown); openerRef.current?.focus(); };
-  }, [dialog]);
+  }, [activeDialog]);
 
   useEffect(() => {
     const update = () => setFullscreen(document.fullscreenElement === gameShellRef.current);
@@ -254,6 +329,34 @@ export function App() {
     setDialog('gmail');
   }
 
+  function openAccountProfile() {
+    if (!googleAccount?.loaded) return;
+    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setDraftAccountId(googleAccount.identity.id);
+    setDraftName(googleProfile?.displayName ?? '');
+    setDraftCohort(googleProfile?.cohort ?? '');
+    setDraftClassName(googleProfile?.className ?? '');
+    setDraftAppearance(googleProfile?.appearance ?? DEFAULT_APPEARANCE);
+    setDialog('account');
+  }
+
+  async function saveAccountDraft(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const alias = normalizeAlias(draftName);
+    if (!draftAccountId || !alias) return;
+    const saved = await saveProfile(draftAccountId, {
+      displayName: alias, cohort: draftCohort, className: draftClassName, appearance: draftAppearance,
+    });
+    if (saved) setDialog(null);
+  }
+
+  async function importGuestProfile(accountId: string) {
+    const { displayName, cohort, className, appearance } = guestProfile;
+    const alias = normalizeAlias(displayName);
+    if (!alias) return false;
+    return saveProfile(accountId, { displayName: alias, cohort, className, appearance }, true);
+  }
+
   function enterGuest(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const nextProfile: GuestProfile = {
@@ -290,7 +393,7 @@ export function App() {
       };
       setGuestProfile(updatedLocal);
       saveStoredGuestProfile(updatedLocal);
-      setAccount(user);
+      setLegacyAccount(user);
       setDialog(null);
       setView('profile');
     } catch (err) {
@@ -301,13 +404,10 @@ export function App() {
   }
 
   async function handleLogout() {
-    try { await logoutSession(); } catch { /* Ignore offline logout errors. */ }
-    setAccount(null);
-  }
-
-  async function refreshSession() {
-    const user = await fetchSession();
-    setAccount(user);
+    if (await logout()) {
+      setDialog(null);
+      notifyOtherTabsOfAccountChange();
+    }
   }
 
   function navigate(next: View) { setView(next); window.scrollTo(0, 0); }
@@ -323,8 +423,9 @@ export function App() {
         <button aria-current={view === 'settings' ? 'page' : undefined} onClick={() => navigate('settings')}>Cài đặt</button>
       </nav>
       <div className="header-actions">
-        {!account && accountEnabled && (
-          <button className="button button-small button-outline" onClick={openGmail}>Gmail</button>
+        {!signedIn && googleEnabled && <a className="button button-small button-outline" href={AUTH_GOOGLE_PATH}>Google</a>}
+        {!signedIn && !googleEnabled && fixtureEnabled && (
+          <button className="button button-small button-outline" onClick={openGmail}>Gmail mẫu</button>
         )}
         <button className="button button-small header-cta" onClick={() => hasEntryIdentity ? navigate('play') : openGuest()}>
           {hasEntryIdentity ? 'Vào thế giới' : 'Bắt đầu'} <span aria-hidden="true">↗</span>
@@ -343,11 +444,15 @@ export function App() {
               Dù đi đâu, CVP vẫn là nhà.
             </p>
 
-            {account && (
+            {oauthResult === 'error' && (
+              <p className="form-error" role="alert">Không thể đăng nhập bằng Google. Bạn có thể thử lại hoặc tiếp tục với Chế độ Khách.</p>
+            )}
+
+            {signedIn && (
               <div className="landing-signed-in">
                 <span>
-                  Xin chào, <strong>{account.displayName}</strong>
-                  {account.verificationStatus === 'verified' && <strong className="hud-verified-badge">✓ CVP</strong>}
+                  Xin chào, <strong>{activeBaseName}</strong>
+                  {(googleAccount?.identity.membership === 'verified' || account?.verificationStatus === 'verified') && <strong className="hud-verified-badge">✓ CVP</strong>}
                 </span>
                 <button type="button" className="button button-small" onClick={() => navigate('play')}>
                   Vào khuôn viên →
@@ -356,8 +461,17 @@ export function App() {
             )}
 
             <div className="landing-options">
-              {accountEnabled && <button type="button" className="landing-option landing-option-primary" onClick={openGmail}>
-                <GmailIcon />
+              {!signedIn && googleEnabled && <a className="landing-option landing-option-primary" href={AUTH_GOOGLE_PATH}>
+                <GoogleIcon />
+                <span className="option-copy">
+                  <strong>Đăng nhập bằng Google</strong>
+                  <small>Lưu hồ sơ riêng tư qua các thiết bị.</small>
+                </span>
+                <span className="option-arrow" aria-hidden="true">→</span>
+              </a>}
+
+              {!signedIn && !googleEnabled && fixtureEnabled && <button type="button" className="landing-option landing-option-primary" onClick={openGmail}>
+                <GoogleIcon />
                 <span className="option-copy">
                   <strong>Đăng nhập bằng Gmail</strong>
                   <small>Chỉ dùng dữ liệu giả để kiểm thử.</small>
@@ -365,14 +479,14 @@ export function App() {
                 <span className="option-arrow" aria-hidden="true">→</span>
               </button>}
 
-              <button type="button" className="landing-option" onClick={openGuest}>
+              {!googleSignedIn && <button type="button" className="landing-option" onClick={openGuest}>
                 <GuestIcon />
                 <span className="option-copy">
                   <strong>Vào nhanh bằng Chế độ Khách</strong>
                   <small>Không cần tài khoản · Dạo bước khám phá khuôn viên ngay.</small>
                 </span>
                 <span className="option-arrow" aria-hidden="true">→</span>
-              </button>
+              </button>}
             </div>
           </div>
 
@@ -396,23 +510,23 @@ export function App() {
 
       {view === 'play' && <section className="immersive-game" ref={gameShellRef} aria-label="Thế giới thử nghiệm">
         <GameViewport
-          active={!dialog && !gamePanel}
+          active={!activeDialog && !gamePanel}
           reducedMotion={reducedMotion}
           mapId={activeMap}
           guestName={activeBaseName}
           cohortTag={activeShortTag || undefined}
-          roleLabel={account ? 'Thành viên CVP' : guestProfile.role === 'alumni' ? 'Cựu học sinh' : guestProfile.role === 'visitor' ? 'Khách tham quan' : 'Học sinh CVP'}
-          isSignedIn={Boolean(account)}
-          playerAppearance={guestProfile.appearance}
+          roleLabel={googleAccount ? 'Tài khoản CVPverse' : account ? 'Tài khoản thử nghiệm' : roleLabel(guestProfile.role)}
+          isSignedIn={signedIn}
+          playerAppearance={activeAppearance}
           onRoomChange={handleRoomChange}
           viewportRef={gameViewportRef}
         >
           <div className="immersive-identity">
             <span className="hud-dot" aria-hidden="true" />
             <span>
-              {account ? account.displayName : `Khách: ${guestProfile.displayName || 'Người bạn'}`}
+              {signedIn ? activeBaseName : `Khách: ${guestProfile.displayName || 'Người bạn'}`}
               {activeShortTag && <em className="hud-cohort-tag"> · {activeShortTag}</em>}
-              {account?.verificationStatus === 'verified' && <strong className="hud-verified-badge" aria-label="Đã xác thực CVP"> ✓ CVP</strong>}
+              {(googleAccount?.identity.membership === 'verified' || account?.verificationStatus === 'verified') && <strong className="hud-verified-badge" aria-label="Đã xác thực CVP"> ✓ CVP</strong>}
             </span>
           </div>
           <nav aria-label="Điều khiển trò chơi" className="game-actions">
@@ -464,18 +578,25 @@ export function App() {
 
         <div className="panel profile-panel">
           <div className="avatar avatar-chibi" aria-hidden="true">
-            <ChibiPreview appearance={guestProfile.appearance} size={78} />
+            <ChibiPreview appearance={activeAppearance} size={78} />
           </div>
           <div className="profile-meta">
             <div className="profile-badges">
-              <span className="badge">{account ? 'TÀI KHOẢN GMAIL' : 'KHÁCH GHÉ THĂM'}</span>
-              <span className="badge">{roleLabel(guestProfile.role).toUpperCase()}</span>
+              <span className="badge">{googleAccount ? 'ĐÃ ĐĂNG NHẬP GOOGLE' : account ? 'TÀI KHOẢN THỬ NGHIỆM' : 'KHÁCH GHÉ THĂM'}</span>
+              {!googleAccount && <span className="badge">{roleLabel(guestProfile.role).toUpperCase()}</span>}
               {account?.verificationStatus === 'verified' && (
                 <span className="badge status-verified">✓ {account.badgeLabel ?? 'CVP đã xác thực'}</span>
               )}
             </div>
-            <h2>{account ? account.displayName : (guestProfile.displayName || 'Người bạn mới')}</h2>
-            {account ? (
+            <h2>{googleAccount ? googleProfile?.displayName ?? 'Hồ sơ tài khoản' : account?.displayName ?? (guestProfile.displayName || 'Người bạn mới')}</h2>
+            {googleAccount ? (
+              <>
+                <p>{activeClassCohort ? `Khóa / Lớp tự khai: ${activeClassCohort}. ` : ''}Hồ sơ này là riêng tư.</p>
+                <p>Tư cách thành viên CVP: {googleAccount.identity.membership === 'verified' ? 'Đã xác minh' : 'Chưa xác minh'}.</p>
+                <p>Điều kiện độ tuổi: {googleAccount.identity.ageEligibility === 'adult' ? 'Đủ 18 tuổi' : googleAccount.identity.ageEligibility === 'minor' ? 'Dưới 18 tuổi' : 'Chưa xác minh'}.</p>
+                <p className="setting-note">Đăng nhập không xác minh tư cách thành viên CVP hoặc độ tuổi.</p>
+              </>
+            ) : account ? (
               <p>
                 {activeClassCohort ? `Khóa / Lớp: ${activeClassCohort} · ` : ''}
                 Email đăng nhập được giữ kín và không hiển thị công khai.
@@ -487,28 +608,41 @@ export function App() {
               </p>
             )}
             <div className="profile-actions">
-              {account ? (
+              {googleAccount ? (
+                <>
+                  <button className="button button-small" onClick={() => navigate('play')}>Vào khuôn viên →</button>
+                  {googleAccount.loaded
+                    ? <button className="button button-small button-outline" onClick={openAccountProfile} disabled={accountBusy}>{googleProfile ? 'Chỉnh hồ sơ' : 'Tạo hồ sơ mới'}</button>
+                    : <button className="button button-small button-outline" onClick={() => void refreshSession()} disabled={accountBusy}>Tải lại hồ sơ</button>}
+                  <button className="button button-small button-outline" onClick={() => void handleLogout()} disabled={accountBusy}>Đăng xuất</button>
+                </>
+              ) : account ? (
                 <>
                   <button className="button button-small" onClick={() => navigate('play')}>Vào khuôn viên →</button>
                   <button className="button button-small button-outline" onClick={openGuest}>Chỉnh nhân vật</button>
-                  <button className="button button-small button-outline" onClick={() => void handleLogout()}>Đăng xuất</button>
+                  <button className="button button-small button-outline" onClick={() => void handleLogout()} disabled={accountBusy}>Đăng xuất</button>
                 </>
               ) : (
                 <>
-                  {accountEnabled && <button className="button button-small" onClick={openGmail}>Đăng nhập bằng Gmail →</button>}
+                  {googleEnabled && <a className="button button-small" href={AUTH_GOOGLE_PATH}>Đăng nhập bằng Google →</a>}
+                  {!googleEnabled && fixtureEnabled && <button className="button button-small" onClick={openGmail}>Đăng nhập bằng Gmail →</button>}
                   <button className="button button-small button-outline" onClick={openGuest}>{guestEntered ? 'Chỉnh thông tin & nhân vật' : 'Thiết lập nhân vật khách'}</button>
                 </>
               )}
             </div>
           </div>
         </div>
+        {accountError && activeDialog !== 'account' && <p className="form-error" role="alert">{accountError}</p>}
 
-        {accountEnabled && <VerificationSection
+        {googleAccount?.loaded && !googleProfile && guestEntered && guestProfile.displayName && (
+          <GuestProfileImport key={googleAccount.identity.id} guestProfile={guestProfile} busy={accountBusy} onImport={() => importGuestProfile(googleAccount.identity.id)} />
+        )}
+        {fixtureEnabled && !googleEnabled && !googleAccount && <VerificationSection
           account={account}
           authConfig={authConfig}
-          onAccountUpdate={setAccount}
+          onAccountUpdate={setLegacyAccount}
           onOpenGmail={openGmail}
-          onRefreshSession={refreshSession}
+          onRefreshSession={() => refreshSession()}
         />}
       </section>}
 
@@ -517,9 +651,9 @@ export function App() {
 
     {view !== 'play' && view !== 'home' && <footer className="site-footer"><div className="page-width footer-inner"><div><Brand /><p>Dù đi đâu, CVP vẫn là nhà.</p></div><div className="footer-status" aria-label="Trạng thái ứng dụng"><p><span className="dot ready" />Giao diện đã sẵn sàng.</p><p role="status"><span className={`dot ${connection === 'connected' ? 'ready' : ''}`} />{messages[connection]}</p></div><p className="independent">CVPverse là dự án độc lập do cộng đồng thực hiện, không phải sản phẩm chính thức của nhà trường.</p></div></footer>}
 
-    {dialog && (
+    {activeDialog && (
       <PlayerSetupModal
-        mode={dialog}
+        mode={activeDialog}
         cardId={cardId}
         dialogRef={dialogRef}
         authConfig={authConfig}
@@ -537,8 +671,10 @@ export function App() {
         onGmailEmailChange={setGmailEmail}
         gmailError={gmailError}
         gmailBusy={gmailBusy}
+        accountError={accountError}
+        accountBusy={accountBusy}
         onClose={() => setDialog(null)}
-        onSubmit={dialog === 'gmail' ? e => void enterGmail(e) : enterGuest}
+        onSubmit={activeDialog === 'gmail' ? e => void enterGmail(e) : activeDialog === 'account' ? e => void saveAccountDraft(e) : enterGuest}
       />
     )}
   </div>;

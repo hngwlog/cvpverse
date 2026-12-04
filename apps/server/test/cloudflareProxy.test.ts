@@ -76,4 +76,30 @@ describe('Cloudflare Pages reverse proxy', () => {
     );
     expect(failed.status).toBe(502);
   });
+
+  it('preserves OAuth redirects, separate session cookies, and the account intent header', async () => {
+    const response = await proxyToBackend({
+      request: new Request('https://app.example.test/api/auth/callback?code=fixture', {
+        headers: { 'x-cvp-account': 'fixture-id' },
+      }),
+      env: { BACKEND_ORIGIN: 'https://api.example.test' },
+    }, async (_url, options) => {
+      expect(options?.redirect).toBe('manual');
+      expect(new Headers(options?.headers).get('x-cvp-account')).toBe('fixture-id');
+      const headers = new Headers({
+        location: 'https://app.example.test/?auth=success',
+        'cache-control': 'no-store',
+      });
+      headers.append('Set-Cookie', '__Host-cvp_account=fixture; Path=/; HttpOnly; Secure');
+      headers.append('Set-Cookie', '__Host-cvp_oauth_verifier=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Secure');
+      return new Response(null, { headers, status: 303 });
+    });
+    expect(response.status).toBe(303);
+    expect(response.headers.get('Location')).toBe('https://app.example.test/?auth=success');
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(response.headers.getSetCookie()).toEqual([
+      '__Host-cvp_account=fixture; Path=/; HttpOnly; Secure',
+      '__Host-cvp_oauth_verifier=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Secure',
+    ]);
+  });
 });

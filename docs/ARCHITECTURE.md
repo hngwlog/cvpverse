@@ -1,6 +1,6 @@
 # Architecture and decisions
 
-Status: M00 architecture remains proposed where noted; the M01 foundation implementation and pinned dependencies are recorded below. Later infrastructure and game features remain unimplemented.
+Status: M00 architecture remains proposed where noted. Implemented decisions are recorded below; see the [roadmap](./ROADMAP.md) for milestone status.
 
 ## Boundaries and ownership
 
@@ -43,3 +43,9 @@ The workspace applies `patches/phaser@3.90.0.patch`: Phaser 3.90's visibility ha
 ## M04 map pipeline
 
 Finite orthogonal Tiled JSON is the editable and runtime source, with 32-pixel tiles, independently authored collision rectangles and point spawns. A portable validator is shared by the browser and `pnpm validate:maps`; map and PNG files are discovered from the game asset directories. Phaser draws terrain below y-sorted objects and the player, with a foreground above them. Portals are metadata only. See [map authoring](./MAP_AUTHORING_GUIDE.md) for the supported subset and [M04 QA](./qa/M04.md) for verification and limitations. The demo and fixture are fictional, not campus geometry. No server authority, transitions, environment variables or migrations are added.
+
+## M09 authentication and private persistence
+
+Express is the OAuth client: Google sign-in goes through Supabase Auth with PKCE, and Express keeps provider credentials in server-side sessions. The browser uses an opaque HttpOnly session cookie on the same origin. Protected endpoints validate the Supabase identity server-side, and PostgreSQL receives the user's access token so RLS independently scopes access to the account. No service-role credential or provider token is exposed to the web app. Sessions are process-local for the single API instance; account profiles are durable. See [M09 QA](./qa/M09.md) for configuration and verification limits.
+
+Account identity, school membership, role and age eligibility are independent. Missing eligibility remains unverified/unknown, regardless of email or provider. M09 exposes only a private self-profile and opt-in guest import; the sample Gmail and badge flow remains a development/test fixture, not an alternative production sign-in.

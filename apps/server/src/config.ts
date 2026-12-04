@@ -10,13 +10,21 @@ export interface AuthServerOptions {
   dataFile: string | null;
 }
 
+export interface SupabaseAuthOptions {
+  url: string;
+  publishableKey: string;
+  webOrigin: string;
+}
+
 export interface CloudServerOptions {
   allowedOrigins: string[];
   trustProxy: boolean;
   cookieSecure: boolean;
 }
 
-export type ServerAppOptions = AuthServerOptions & CloudServerOptions;
+export type ServerAppOptions = AuthServerOptions & CloudServerOptions & {
+  supabaseAuth: SupabaseAuthOptions | null;
+};
 
 export function readConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   const host = env.HOST ?? '127.0.0.1';
@@ -94,6 +102,47 @@ export function readAuthOptions(env: NodeJS.ProcessEnv = process.env): AuthServe
   const messengerAdminUrl = readOptionalUrl(env.MESSENGER_ADMIN_URL, 'MESSENGER_ADMIN_URL');
   const dataFile = env.CVP_DATA_FILE?.trim() || null;
   return { devGmailLoginEnabled, adminReviewToken, messengerAdminUrl, dataFile };
+}
+
+function readAuthOrigin(raw: string, name: string, requireHttps: boolean): string {
+  const url = new URL(raw);
+  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if (url.username || url.password || url.pathname !== '/' || url.search || url.hash
+    || (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback && !requireHttps))) {
+    throw new Error(`${name} must be an HTTPS origin (loopback HTTP is allowed locally)`);
+  }
+  return url.origin;
+}
+
+export function readSupabaseAuthOptions(env: NodeJS.ProcessEnv = process.env): SupabaseAuthOptions | null {
+  const endpoint = env.SUPABASE_URL?.trim();
+  const publishableKey = env.SUPABASE_PUBLISHABLE_KEY?.trim();
+  const origin = env.CVP_WEB_ORIGIN?.trim();
+  if (!endpoint && !publishableKey && !origin) return null;
+  if (!endpoint || !publishableKey || !origin) {
+    throw new Error('SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY and CVP_WEB_ORIGIN must be configured together');
+  }
+  // Local Supabase supplies a legacy anon JWT instead of an sb_publishable_* key.
+  // Reject service/secret keys even if accidentally supplied under the public key variable.
+  if (!/^sb_publishable_[\w-]+$/.test(publishableKey)) {
+    let payload: unknown;
+    try {
+      const parts = publishableKey.split('.');
+      if (parts.length !== 3 || !parts[1]) throw new Error();
+      payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+    } catch {
+      throw new Error('SUPABASE_PUBLISHABLE_KEY must be a publishable key or a legacy anon key');
+    }
+    if (typeof payload !== 'object' || payload === null || !('role' in payload) || payload.role !== 'anon') {
+      throw new Error('SUPABASE_PUBLISHABLE_KEY cannot be a privileged key');
+    }
+  }
+  const production = env.NODE_ENV === 'production';
+  return {
+    url: readAuthOrigin(endpoint, 'SUPABASE_URL', production),
+    publishableKey,
+    webOrigin: readAuthOrigin(origin, 'CVP_WEB_ORIGIN', production),
+  };
 }
 
 export function readCloudOptions(env: NodeJS.ProcessEnv = process.env): CloudServerOptions {

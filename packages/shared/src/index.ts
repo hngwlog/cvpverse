@@ -3,6 +3,11 @@ export const AUTH_CONFIG_PATH = '/api/auth/config';
 export const AUTH_SESSION_PATH = '/api/auth/session';
 export const AUTH_GMAIL_PATH = '/api/auth/gmail';
 export const AUTH_LOGOUT_PATH = '/api/auth/logout';
+export const AUTH_GOOGLE_PATH = '/api/auth/google';
+export const AUTH_CALLBACK_PATH = '/api/auth/callback';
+export const ACCOUNT_PROFILE_PATH = '/api/profile';
+export const ACCOUNT_PROFILE_IMPORT_PATH = '/api/profile/import';
+export const ACCOUNT_CONTEXT_HEADER = 'X-CVP-Account';
 export const VERIFICATION_REQUEST_PATH = '/api/verification/request';
 export const ADMIN_VERIFICATIONS_PATH = '/api/admin/verifications';
 
@@ -15,6 +20,7 @@ export type VerificationStatus = 'unverified' | 'pending' | 'verified' | 'reject
 
 export interface AuthConfigResponse {
   googleClientId: string | null;
+  googleOAuthEnabled?: boolean;
   devGmailLoginEnabled: boolean;
   messengerAdminUrl: string | null;
   messengerConfigured: boolean;
@@ -36,6 +42,79 @@ export interface UserProfileSummary {
 
 export interface SessionResponse {
   user: UserProfileSummary | null;
+  account?: AccountIdentity;
+}
+
+export interface AccountIdentity {
+  id: string;
+  membership: 'unverified' | 'verified';
+  ageEligibility: 'unknown' | 'minor' | 'adult';
+}
+
+export interface AccountProfile {
+  displayName: string;
+  cohort: string;
+  className: string;
+  appearance: {
+    hairStyle: 'short' | 'long';
+    clothing: 'uniform' | 'casual';
+    pants: 'navy' | 'charcoal' | 'pleated';
+    accessory: 'none' | 'glasses';
+    skinColor: string;
+    hairColor: string;
+    accentColor: string;
+  };
+}
+
+export interface AccountProfileResponse {
+  profile: AccountProfile | null;
+}
+
+export const PROFILE_COHORTS = ['', 'K30', 'K29', 'K28', 'K27', 'K26', 'K25', 'K24', 'K23', 'Cựu HS', 'Khách'] as const;
+export const PROFILE_CLASSES = [
+  '', 'Chuyên Toán', 'Chuyên Tin', 'Chuyên Lý', 'Chuyên Hóa', 'Chuyên Sinh', 'Chuyên Văn',
+  'Chuyên Sử', 'Chuyên Địa', 'Chuyên Anh', 'Chuyên Pháp', 'Chuyên Nhật', 'Khác',
+] as const;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function isAccountId(value: unknown): value is string {
+  return typeof value === 'string' && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(value);
+}
+
+function isAccountIdentity(value: unknown): value is AccountIdentity {
+  return isRecord(value)
+    && isAccountId(value.id)
+    && (value.membership === 'unverified' || value.membership === 'verified')
+    && (value.ageEligibility === 'unknown' || value.ageEligibility === 'minor' || value.ageEligibility === 'adult');
+}
+
+/** Keep emails, dates, numeric identifiers and invisible controls out of account aliases and cards. */
+export function normalizeAlias(value: string): string | null {
+  const alias = value.normalize('NFC').trim().replace(/ +/g, ' ');
+  return alias.length <= 30 && /^(?:\p{L}\p{M}*)+(?:[ '’-](?:\p{L}\p{M}*)+)*$/u.test(alias) ? alias : null;
+}
+
+export function isAccountProfile(value: unknown): value is AccountProfile {
+  if (!isRecord(value) || Object.keys(value).length !== 4 || !isRecord(value.appearance)) return false;
+  const { displayName, cohort, className, appearance } = value;
+  return typeof displayName === 'string'
+    && displayName === normalizeAlias(displayName)
+    && PROFILE_COHORTS.some(option => option === cohort)
+    && PROFILE_CLASSES.some(option => option === className)
+    && Object.keys(appearance).length === 7
+    && (appearance.hairStyle === 'short' || appearance.hairStyle === 'long')
+    && (appearance.clothing === 'uniform' || appearance.clothing === 'casual')
+    && (appearance.pants === 'navy' || appearance.pants === 'charcoal' || appearance.pants === 'pleated')
+    && (appearance.accessory === 'none' || appearance.accessory === 'glasses')
+    && [appearance.skinColor, appearance.hairColor, appearance.accentColor]
+      .every(color => typeof color === 'string' && /^#[\da-f]{6}$/i.test(color));
+}
+
+export function isAccountProfileResponse(value: unknown): value is AccountProfileResponse {
+  return isRecord(value) && (value.profile === null || isAccountProfile(value.profile));
 }
 
 export interface GmailLoginInput {
@@ -135,9 +214,10 @@ export function isUserProfileSummary(value: unknown): value is UserProfileSummar
 }
 
 export function isSessionResponse(value: unknown): value is SessionResponse {
-  if (typeof value !== 'object' || value === null || !('user' in value)) return false;
-  const user = (value as Record<string, unknown>).user;
-  return user === null || isUserProfileSummary(user);
+  if (!isRecord(value)) return false;
+  return value.account === undefined
+    ? value.user === null || isUserProfileSummary(value.user)
+    : value.user === null && isAccountIdentity(value.account);
 }
 
 export function isAuthConfigResponse(value: unknown): value is AuthConfigResponse {
@@ -145,6 +225,7 @@ export function isAuthConfigResponse(value: unknown): value is AuthConfigRespons
   const record = value as Record<string, unknown>;
   return (
     (record.googleClientId === null || typeof record.googleClientId === 'string') &&
+    (record.googleOAuthEnabled === undefined || typeof record.googleOAuthEnabled === 'boolean') &&
     typeof record.devGmailLoginEnabled === 'boolean' &&
     (record.messengerAdminUrl === null || typeof record.messengerAdminUrl === 'string') &&
     typeof record.messengerConfigured === 'boolean'

@@ -184,6 +184,7 @@
 .landing-option{display:flex;align-items:center;gap:.85rem;width:100%;min-height:66px;padding:.76rem .95rem;border:1.5px solid #d2ded7;border-radius:14px;background:#fafcf9;color:#1b3c61;text-align:left;transition:border-color .15s,background-color .15s,transform .12s,box-shadow .15s}
 .landing-option:hover{border-color:#234b78;background:#f2f7f4;box-shadow:0 6px 16px rgba(23,50,82,.1);transform:translateY(-1px)}
 .landing-option:active{transform:translateY(0)}
+a.landing-option,a.button{text-decoration:none}
 .landing-option-primary{border-color:#234b78;background:#f5f9fc;box-shadow:0 3px 10px rgba(35,75,120,.1)}
 .landing-option-primary:hover{background:#eaf2f9}
 .option-icon{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;border:1px solid #d5e0db;background:#fff}

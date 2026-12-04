@@ -1,6 +1,8 @@
 import { composeAvatarFrame } from './game/avatarSprite';
 import { CVP_CLASSES, CVP_COHORTS, formatClassCohort, type PlayerAppearance } from './playerProfile';
 
+export { normalizeAlias as cardAlias } from '@cvpverse/shared';
+
 const GAME_ID_KEY = 'cvp-guest-card-id';
 
 export const CARD_TITLE = 'THẺ CỘNG ĐỒNG CVPVERSE';
@@ -26,12 +28,6 @@ export function readOrCreateCardId(): string | undefined {
     // Local storage is optional.
   }
   return id;
-}
-
-export function cardAlias(value: string): string | null {
-  const alias = value.normalize('NFC').trim().replace(/ +/g, ' ');
-  // Do not carry emails, numeric identifiers, dates or invisible controls into the image.
-  return alias.length <= 30 && /^(?:\p{L}\p{M}*)+(?:[ '’-](?:\p{L}\p{M}*)+)*$/u.test(alias) ? alias : null;
 }
 
 export function cardClassCohort(cohort: string, className: string): string {

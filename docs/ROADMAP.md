@@ -30,7 +30,7 @@
 | M06 | Rooms and transitions | Public interior scenes and classroom templates | `feat(game): add campus rooms and scene transitions` | Implemented; pending manual QA |
 | M07 | Character customization | Original CVP avatar builder | `feat(avatar): add customizable student characters` | Implemented; [pending manual QA](./qa/M07.md). Generic uniform placeholder; authenticity unverified |
 | M08 | Identity presentation | Downloadable CVPverse virtual card | `feat(profile): add virtual student card and onboarding` | Implemented; [pending manual QA](./qa/M08.md) |
-| M09 | Database and authentication | Google/email sign-in + persistent private profile | `feat(auth): add Supabase authentication and persistent profiles` | Not started |
+| M09 | Database and authentication | Google sign-in + persistent private profile | `feat(auth): add Supabase authentication and persistent profiles` | Implemented; [pending manual QA and real OAuth verification](./qa/M09.md) |
 | M10 | Realtime rooms | Two browsers see each other | `feat(multiplayer): synchronize authoritative campus rooms` | Not started |
 | M11 | Safety and administration | Reports, blocks and role-based admin | `feat(safety): establish moderation and access controls` | Not started |
 | M12 | Chat and friend groups | Realtime room chat and friend interactions | `feat(social): add moderated chat and friend connections` | Not started |
@@ -70,4 +70,4 @@ Before M05, provide approved public-campus overview and landmark references with
 
 ## Phạm vi playtest hiện tại
 
-Bản vá giữ bản xem thử ở Chế độ Khách: tài khoản và duyệt huy hiệu mẫu chỉ phục vụ kiểm thử cục bộ; tích hợp xác thực thật vẫn thuộc M09. Bản vá chưa triển khai và không thay đổi trạng thái nghiệm thu các mốc.
+Chế độ Khách không cần tài khoản; tài khoản và duyệt huy hiệu mẫu chỉ phục vụ kiểm thử cục bộ. M09 bổ sung Google OAuth có cấu hình và hồ sơ riêng tư; chưa triển khai ra môi trường từ xa.

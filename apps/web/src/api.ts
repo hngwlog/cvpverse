@@ -1,16 +1,22 @@
 import {
   ADMIN_VERIFICATIONS_PATH,
+  ACCOUNT_CONTEXT_HEADER,
+  ACCOUNT_PROFILE_IMPORT_PATH,
+  ACCOUNT_PROFILE_PATH,
   AUTH_CONFIG_PATH,
   AUTH_GMAIL_PATH,
   AUTH_LOGOUT_PATH,
   AUTH_SESSION_PATH,
   VERIFICATION_REQUEST_PATH,
+  isAccountProfileResponse,
   isAuthConfigResponse,
   isSessionResponse,
   type AdminReviewDecisionInput,
   type AdminVerificationsResponse,
+  type AccountProfile,
   type AuthConfigResponse,
   type GmailLoginInput,
+  type SessionResponse,
   type UserProfileSummary,
   type VerificationRequestInput,
   type VerificationRequestRecord,
@@ -44,14 +50,14 @@ export async function fetchAuthConfig(signal?: AbortSignal): Promise<AuthConfigR
   }
 }
 
-export async function fetchSession(signal?: AbortSignal): Promise<UserProfileSummary | null> {
+export async function fetchSession(signal?: AbortSignal): Promise<SessionResponse> {
   try {
-    const response = await fetch(AUTH_SESSION_PATH, { signal, credentials: 'same-origin' });
-    if (!response.ok) return null;
+    const response = await fetch(AUTH_SESSION_PATH, { signal, credentials: 'same-origin', cache: 'no-store' });
+    if (!response.ok) return { user: null };
     const data: unknown = await response.json();
-    return isSessionResponse(data) ? data.user : null;
+    return isSessionResponse(data) ? data : { user: null };
   } catch {
-    return null;
+    return { user: null };
   }
 }
 
@@ -73,7 +79,53 @@ export async function loginWithGmail(input: GmailLoginInput): Promise<UserProfil
 }
 
 export async function logoutSession(): Promise<void> {
-  await fetch(AUTH_LOGOUT_PATH, { method: 'POST', credentials: 'same-origin' });
+  const response = await fetch(AUTH_LOGOUT_PATH, { method: 'POST', credentials: 'same-origin' });
+  if (!response.ok) throw new Error('Không thể xác nhận đăng xuất. Vui lòng thử lại.');
+}
+
+export class AccountRequestError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+  }
+}
+
+async function readAccountProfile(response: Response): Promise<AccountProfile | null> {
+  if (!response.ok) {
+    const message = response.status === 401
+      ? 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
+      : response.status === 409
+        ? 'Tài khoản đã thay đổi hoặc đã có hồ sơ. Vui lòng kiểm tra lại.'
+        : 'Không thể tải hoặc lưu hồ sơ. Vui lòng thử lại.';
+    throw new AccountRequestError(response.status, message);
+  }
+  const data: unknown = await response.json();
+  if (!isAccountProfileResponse(data)) throw new Error('Máy chủ trả về hồ sơ không hợp lệ.');
+  return data.profile;
+}
+
+export async function fetchAccountProfile(accountId: string, signal?: AbortSignal): Promise<AccountProfile | null> {
+  const response = await fetch(ACCOUNT_PROFILE_PATH, {
+    signal,
+    cache: 'no-store',
+    credentials: 'same-origin',
+    headers: { [ACCOUNT_CONTEXT_HEADER]: accountId },
+  });
+  return readAccountProfile(response);
+}
+
+export async function saveAccountProfile(accountId: string, profile: AccountProfile, importGuest: boolean): Promise<AccountProfile> {
+  const response = await fetch(importGuest ? ACCOUNT_PROFILE_IMPORT_PATH : ACCOUNT_PROFILE_PATH, {
+    method: importGuest ? 'POST' : 'PUT',
+    credentials: 'same-origin',
+    headers: {
+      [ACCOUNT_CONTEXT_HEADER]: accountId,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify(importGuest ? { consent: true, profile } : profile),
+  });
+  const saved = await readAccountProfile(response);
+  if (!saved) throw new Error('Máy chủ không trả về hồ sơ đã lưu.');
+  return saved;
 }
 
 export async function submitVerificationRequest(

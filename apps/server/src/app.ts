@@ -19,6 +19,7 @@ import {
   type SessionResponse,
 } from '@cvpverse/shared';
 import type { ServerAppOptions } from './config.js';
+import { registerAccountRoutes } from './accountRoutes.js';
 import { VerificationStore } from './verificationStore.js';
 
 const SESSION_COOKIE = 'cvp_session';
@@ -28,7 +29,13 @@ function parseCookie(header: string | undefined, name: string): string | undefin
   if (!header) return undefined;
   for (const part of header.split(';')) {
     const [key, ...rest] = part.trim().split('=');
-    if (key === name) return decodeURIComponent(rest.join('='));
+    if (key === name) {
+      try {
+        return decodeURIComponent(rest.join('='));
+      } catch {
+        return undefined;
+      }
+    }
   }
   return undefined;
 }
@@ -83,16 +90,17 @@ function isDataDirectoryWritable(dataFile: string | null): boolean {
 
 export function createApp(options: Partial<ServerAppOptions> = {}) {
   const config: ServerAppOptions = {
-    devGmailLoginEnabled: options.devGmailLoginEnabled ?? false,
+    devGmailLoginEnabled: !options.supabaseAuth && (options.devGmailLoginEnabled ?? false),
     adminReviewToken: options.adminReviewToken ?? null,
     messengerAdminUrl: options.messengerAdminUrl ?? null,
     dataFile: options.dataFile ?? null,
     allowedOrigins: options.allowedOrigins ?? [],
     trustProxy: options.trustProxy ?? false,
     cookieSecure: options.cookieSecure ?? false,
+    supabaseAuth: options.supabaseAuth ?? null,
   };
   const allowedOriginSet = new Set(config.allowedOrigins);
-  const store = new VerificationStore(config.dataFile);
+  const store = new VerificationStore(config.devGmailLoginEnabled ? config.dataFile : null);
   const allowWrite = createRateLimiter(40, 60_000);
 
   const app = express();
@@ -109,8 +117,8 @@ export function createApp(options: Partial<ServerAppOptions> = {}) {
       response.setHeader('Access-Control-Allow-Credentials', 'true');
       response.setHeader('Vary', 'Origin');
       if (request.method === 'OPTIONS') {
-        response.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-        response.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+        response.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS');
+        response.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-CVP-Account');
         response.setHeader('Access-Control-Max-Age', '600');
         response.status(204).end();
         return;
@@ -151,7 +159,7 @@ export function createApp(options: Partial<ServerAppOptions> = {}) {
   });
 
   app.get(READY_PATH, (_request, response) => {
-    if (!isDataDirectoryWritable(config.dataFile)) {
+    if (config.devGmailLoginEnabled && !isDataDirectoryWritable(config.dataFile)) {
       response.status(503).json({ status: 'not_ready' });
       return;
     }
@@ -161,12 +169,15 @@ export function createApp(options: Partial<ServerAppOptions> = {}) {
   app.get(AUTH_CONFIG_PATH, (_request, response) => {
     const payload: AuthConfigResponse = {
       googleClientId: null,
+      ...(config.supabaseAuth ? { googleOAuthEnabled: true } : {}),
       devGmailLoginEnabled: config.devGmailLoginEnabled,
       messengerAdminUrl: config.devGmailLoginEnabled ? config.messengerAdminUrl : null,
       messengerConfigured: config.devGmailLoginEnabled && Boolean(config.messengerAdminUrl),
     };
     response.json(payload);
   });
+
+  if (config.supabaseAuth) registerAccountRoutes(app, config.supabaseAuth, allowWrite);
 
   app.get(AUTH_SESSION_PATH, (request, response) => {
     const token = parseCookie(request.headers.cookie, SESSION_COOKIE);

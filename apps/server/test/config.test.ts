@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readAuthOptions, readCloudOptions, readConfig } from '../src/config.js';
+import { readAuthOptions, readCloudOptions, readConfig, readSupabaseAuthOptions } from '../src/config.js';
 
 describe('server configuration', () => {
   it('uses local development defaults', () => {
@@ -40,6 +40,33 @@ describe('server configuration', () => {
     expect(readAuthOptions({ CVP_DEV_GMAIL_LOGIN: 'true' }).devGmailLoginEnabled).toBe(false);
     expect(readAuthOptions({ NODE_ENV: 'development' }).devGmailLoginEnabled).toBe(false);
     expect(readAuthOptions({ NODE_ENV: 'test', CVP_DEV_GMAIL_LOGIN: 'true' }).devGmailLoginEnabled).toBe(true);
+  });
+
+  it('only enables Supabase with a complete, safe configuration and an unprivileged key', () => {
+    const config = {
+      SUPABASE_URL: 'http://127.0.0.1:54321',
+      SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_fake-for-config-tests',
+      CVP_WEB_ORIGIN: 'http://127.0.0.1:5173',
+    };
+    expect(readSupabaseAuthOptions({})).toBeNull();
+    expect(readSupabaseAuthOptions(config)).toEqual({
+      url: config.SUPABASE_URL,
+      publishableKey: config.SUPABASE_PUBLISHABLE_KEY,
+      webOrigin: config.CVP_WEB_ORIGIN,
+    });
+    expect(() => readSupabaseAuthOptions({ SUPABASE_URL: config.SUPABASE_URL })).toThrow('configured together');
+    expect(() => readSupabaseAuthOptions({ ...config, NODE_ENV: 'production' })).toThrow('HTTPS');
+    expect(() => readSupabaseAuthOptions({ ...config, CVP_WEB_ORIGIN: 'https://app.example.test/foo' })).toThrow('origin');
+    expect(() => readSupabaseAuthOptions({
+      ...config, SUPABASE_PUBLISHABLE_KEY: 'sb_secret_unacceptable',
+    })).toThrow('publishable key');
+    const legacyKey = (role: string) => `header.${Buffer.from(JSON.stringify({ role })).toString('base64url')}.signature`;
+    expect(readSupabaseAuthOptions({
+      ...config, SUPABASE_PUBLISHABLE_KEY: legacyKey('anon'),
+    })?.publishableKey).toBe(legacyKey('anon'));
+    expect(() => readSupabaseAuthOptions({
+      ...config, SUPABASE_PUBLISHABLE_KEY: legacyKey('service_role'),
+    })).toThrow('privileged');
   });
 
   it('reads cloud runtime options with strict origin and boolean validation', () => {

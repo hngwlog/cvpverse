@@ -1,7 +1,10 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HEALTH_PATH } from '@cvpverse/shared';
+import {
+  ACCOUNT_CONTEXT_HEADER, ACCOUNT_PROFILE_IMPORT_PATH, ACCOUNT_PROFILE_PATH, AUTH_CONFIG_PATH,
+  AUTH_GOOGLE_PATH, AUTH_LOGOUT_PATH, AUTH_SESSION_PATH, HEALTH_PATH, isAccountProfile, type AccountProfile,
+} from '@cvpverse/shared';
 import { App } from './App';
 import { DEFAULT_APPEARANCE } from './playerProfile';
 
@@ -16,6 +19,163 @@ beforeEach(() => {
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
+});
+
+describe('hồ sơ tài khoản Google', () => {
+  const firstId = '00000000-0000-0000-0000-000000000001';
+  const secondId = '00000000-0000-0000-0000-000000000002';
+  const guestProfile = { displayName: 'Khách Mây', cohort: 'K28', className: 'Chuyên Tin', role: 'student', appearance: DEFAULT_APPEARANCE };
+  const storedGuest = JSON.stringify({ version: 1, profile: guestProfile });
+  const profile: AccountProfile = { displayName: 'Mây Google', cohort: '', className: '', appearance: DEFAULT_APPEARANCE };
+
+  beforeEach(() => {
+    localStorage.clear();
+    localStorage.setItem('cvp-guest-profile', storedGuest);
+    window.history.replaceState(null, '', '/');
+    vi.stubGlobal('scrollTo', vi.fn());
+  });
+
+  function mockAccount(initialId: string | null, initialProfile: AccountProfile | null) {
+    let id = initialId;
+    let saved = initialProfile;
+    let sessionStatus = 200;
+    const fetchMock = vi.fn(async (path: string, request?: RequestInit) => {
+      if (path === HEALTH_PATH) return Response.json({ status: 'ok' });
+      if (path === AUTH_CONFIG_PATH) return Response.json({
+        googleOAuthEnabled: true, googleClientId: null, devGmailLoginEnabled: false,
+        messengerAdminUrl: null, messengerConfigured: false,
+      });
+      if (path === AUTH_SESSION_PATH) return Response.json({
+        user: null, account: id ? { id, membership: 'unverified', ageEligibility: 'unknown' } : undefined,
+      }, { status: sessionStatus });
+      if (path === AUTH_LOGOUT_PATH) {
+        id = null;
+        return new Response(null, { status: 204 });
+      }
+      if (path === ACCOUNT_PROFILE_IMPORT_PATH || path === ACCOUNT_PROFILE_PATH) {
+        if (!id) return Response.json({}, { status: 401 });
+        if (new Headers(request?.headers).get(ACCOUNT_CONTEXT_HEADER) !== id) return Response.json({}, { status: 409 });
+        if (typeof request?.body === 'string') {
+          const payload: unknown = JSON.parse(request.body);
+          const candidate = path === ACCOUNT_PROFILE_IMPORT_PATH && payload && typeof payload === 'object' && 'profile' in payload
+            ? payload.profile : payload;
+          if (!isAccountProfile(candidate)) return Response.json({}, { status: 400 });
+          saved = candidate;
+        }
+        return Response.json({ profile: saved });
+      }
+      return Response.json({}, { status: 404 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return {
+      fetchMock,
+      switchAccount(nextId: string) { id = nextId; saved = null; },
+      invalidate(status: number) { sessionStatus = status; },
+    };
+  }
+
+  async function clickButton(label: string) {
+    const button = Array.from(container.querySelectorAll('button')).find(item => item.textContent?.trim() === label);
+    if (!button) throw new Error(`Missing button: ${label}`);
+    await act(async () => button.click());
+  }
+
+  it('mở Google OAuth bằng điều hướng cùng nguồn và không hiện luồng Gmail mẫu', async () => {
+    mockAccount(null, null);
+    await render();
+    const signIn = container.querySelector(`a[href="${AUTH_GOOGLE_PATH}"]`);
+    expect(signIn?.textContent).toContain('Đăng nhập bằng Google');
+    expect(container.textContent).toContain('Chế độ Khách');
+    expect(container.textContent).not.toContain('Đăng nhập bằng Gmail');
+    expect(container.querySelector('input[type="email"]')).toBeNull();
+  });
+
+  it('đọc phiên máy chủ, tách xác minh và không lưu hồ sơ vào máy khi đăng xuất', async () => {
+    const { fetchMock } = mockAccount(firstId, profile);
+    window.history.replaceState(null, '', '/?auth=success');
+    await render();
+    expect(location.search).toBe('');
+    expect(container.textContent).toContain('Mây Google');
+    expect(container.textContent).toContain('Tư cách thành viên CVP: Chưa xác minh');
+    expect(container.textContent).toContain('Điều kiện độ tuổi: Chưa xác minh');
+    expect(container.textContent).not.toContain('Khách Mây');
+    expect(container.textContent).not.toContain('Chuyên Tin');
+    await clickButton('Đăng xuất');
+    expect(fetchMock).toHaveBeenCalledWith(AUTH_LOGOUT_PATH, expect.objectContaining({ method: 'POST' }));
+    expect(container.textContent).not.toContain('Mây Google');
+    expect(container.textContent).toContain('Khách Mây');
+    expect(localStorage.getItem('cvp-guest-profile')).toBe(storedGuest);
+  });
+
+  it.each(['phiên hết hạn', 'phản hồi không hợp lệ'])('rời hồ sơ cũ khi %s', async reason => {
+    const { invalidate, switchAccount } = mockAccount(firstId, profile);
+    await render();
+    expect(container.textContent).toContain('Mây Google');
+    if (reason === 'phiên hết hạn') {
+      invalidate(401);
+      await act(async () => window.dispatchEvent(new Event('focus')));
+    } else {
+      switchAccount('malformed-account-id');
+      await act(async () => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    }
+    expect(container.textContent).not.toContain('Mây Google');
+    expect(container.textContent).toContain('Chế độ Khách');
+    expect(container.querySelector(`a[href="${AUTH_GOOGLE_PATH}"]`)).not.toBeNull();
+  });
+
+  it('yêu cầu đồng ý riêng cho mỗi tài khoản và không gửi vai trò khách', async () => {
+    const { fetchMock, switchAccount } = mockAccount(firstId, null);
+    await render();
+    await clickButton('Hồ sơ');
+    const consent = () => container.querySelector<HTMLInputElement>('[aria-labelledby="import-profile-title"] input');
+    const copy = () => container.querySelector<HTMLButtonElement>('[aria-labelledby="import-profile-title"] button');
+    expect(copy()?.disabled).toBe(true);
+    expect(fetchMock.mock.calls.some(([path]) => path === ACCOUNT_PROFILE_IMPORT_PATH)).toBe(false);
+    await act(async () => consent()?.click());
+    expect(copy()?.disabled).toBe(false);
+    switchAccount(secondId);
+    await act(async () => window.dispatchEvent(new StorageEvent('storage', { key: 'cvp-account-change' })));
+    expect(consent()?.checked).toBe(false);
+    expect(copy()?.disabled).toBe(true);
+    await act(async () => consent()?.click());
+    await act(async () => copy()?.click());
+    const request = fetchMock.mock.calls.find(([path]) => path === ACCOUNT_PROFILE_IMPORT_PATH)?.[1];
+    const { displayName, cohort, className, appearance } = guestProfile;
+    expect(request?.method).toBe('POST');
+    expect(new Headers(request?.headers).get(ACCOUNT_CONTEXT_HEADER)).toBe(secondId);
+    expect(request?.body).toBe(JSON.stringify({ consent: true, profile: { displayName, cohort, className, appearance } }));
+    expect(copy()).toBeNull();
+    expect(container.querySelector('.profile-meta h2')?.textContent).toBe(displayName);
+    expect(localStorage.getItem('cvp-guest-profile')).toBe(storedGuest);
+  });
+
+  it('tạo hồ sơ riêng không dùng biệt danh email và không ghi đè thông tin khách', async () => {
+    const { fetchMock } = mockAccount(firstId, null);
+    await render();
+    await clickButton('Hồ sơ');
+    await clickButton('Tạo hồ sơ mới');
+    const name = container.querySelector<HTMLInputElement>('#account-name');
+    if (!name) throw new Error('Missing account alias');
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    async function enterAlias(value: string) {
+      await act(async () => {
+        setter?.call(name, value);
+        name?.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    }
+    expect(name.value).toBe('');
+    await enterAlias('may@example.test');
+    expect(container.querySelector<HTMLButtonElement>('[role="dialog"] button[type="submit"]')?.disabled).toBe(true);
+    await enterAlias('Mây Mới');
+    await clickButton('Lưu hồ sơ');
+    expect(fetchMock).toHaveBeenCalledWith(ACCOUNT_PROFILE_PATH, expect.objectContaining({
+      method: 'PUT',
+      body: JSON.stringify({ displayName: 'Mây Mới', cohort: '', className: '', appearance: DEFAULT_APPEARANCE }),
+    }));
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    expect(container.querySelector('.profile-meta h2')?.textContent).toBe('Mây Mới');
+    expect(localStorage.getItem('cvp-guest-profile')).toBe(storedGuest);
+  });
 });
 
 afterEach(async () => {

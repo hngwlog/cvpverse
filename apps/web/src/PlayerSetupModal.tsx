@@ -42,7 +42,7 @@ const AVATAR_SELECTS = [
 ] as const;
 
 interface PlayerSetupModalProps {
-  mode: 'guest' | 'gmail';
+  mode: 'guest' | 'gmail' | 'account';
   cardId?: string;
   dialogRef: RefObject<HTMLDivElement | null>;
   authConfig: AuthConfigResponse;
@@ -60,6 +60,8 @@ interface PlayerSetupModalProps {
   onGmailEmailChange: (value: string) => void;
   gmailError: string | null;
   gmailBusy: boolean;
+  accountError: string | null;
+  accountBusy: boolean;
   onClose: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 }
@@ -83,10 +85,14 @@ export function PlayerSetupModal({
   onGmailEmailChange,
   gmailError,
   gmailBusy,
+  accountError,
+  accountBusy,
   onClose,
   onSubmit,
 }: PlayerSetupModalProps) {
   const isGmail = mode === 'gmail';
+  const isGuest = mode === 'guest';
+  const isAccount = mode === 'account';
   const [includeClass, setIncludeClass] = useState(false);
   const [exportStatus, setExportStatus] = useState<'idle' | 'busy' | 'error'>('idle');
   const alias = cardAlias(displayName);
@@ -120,13 +126,15 @@ export function PlayerSetupModal({
 
         <div className="setup-header">
           <p className="eyebrow">
-            {isGmail ? 'ĐĂNG NHẬP BẰNG GMAIL · HỒ SƠ CVP' : 'CHẾ ĐỘ KHÁCH · KHÔNG CẦN TÀI KHOẢN'}
+            {isGmail ? 'GMAIL MẪU · KIỂM THỬ CỤC BỘ' : isAccount ? 'HỒ SƠ TÀI KHOẢN' : 'CHẾ ĐỘ KHÁCH · KHÔNG CẦN TÀI KHOẢN'}
           </p>
-          <h2 id={titleId}>{isGmail ? 'Tạo hồ sơ & vào bằng Gmail' : 'Thiết lập nhân vật & thông tin'}</h2>
+          <h2 id={titleId}>{isGmail ? 'Tạo hồ sơ & vào bằng Gmail' : isAccount ? 'Thông tin & ngoại hình' : 'Thiết lập nhân vật & thông tin'}</h2>
           <p id={descId}>
             {isGmail
               ? 'Email chỉ dùng làm khóa tài khoản và không hiển thị công khai. Chọn biệt danh và ngoại hình; niên khóa và lớp không bắt buộc.'
-              : 'Bạn có thể dùng nhân vật mặc định hoặc chỉnh ngoại hình chibi. Niên khóa và lớp không bắt buộc.'}
+              : isAccount
+                ? 'Hồ sơ chỉ dành cho tài khoản của bạn. Niên khóa và lớp là thông tin tự khai, không bắt buộc.'
+                : 'Bạn có thể dùng nhân vật mặc định hoặc chỉnh ngoại hình chibi. Niên khóa và lớp không bắt buộc.'}
           </p>
         </div>
 
@@ -143,7 +151,7 @@ export function PlayerSetupModal({
                 <span className="setup-id-role">{roleLabel(role)} · Gmail</span>
                 <span className="setup-id-meta">{CARD_NOTICE}</span>
               </div>
-            ) : (
+            ) : isGuest && (
               <div className="setup-card-options">
                 <div className="setup-id-card" role="group" aria-label="Xem trước nội dung PNG">
                   <span className="setup-id-banner">{CARD_TITLE}</span>
@@ -180,25 +188,28 @@ export function PlayerSetupModal({
             )}
 
             <div className="setup-field">
-              <label htmlFor={isGmail ? 'gmail-name' : 'guest-name'}>
-                {isGmail ? 'Biệt danh hiển thị' : 'Tên của bạn'} {!isGmail && <span>(không bắt buộc)</span>}
+              <label htmlFor={`${mode}-name`}>
+                {isGuest ? 'Tên của bạn' : 'Biệt danh hiển thị'} {isGuest && <span>(không bắt buộc)</span>}
               </label>
               <input
-                id={isGmail ? 'gmail-name' : 'guest-name'}
+                id={`${mode}-name`}
                 value={displayName}
                 onChange={e => onDisplayNameChange(e.target.value)}
                 maxLength={30}
                 placeholder="Ví dụ: Mây"
-                autoComplete={isGmail ? 'nickname' : 'off'}
-                required={isGmail}
+                autoComplete={isGuest ? 'off' : 'nickname'}
+                required={!isGuest}
+                aria-describedby={isAccount ? 'account-alias-hint' : undefined}
+                aria-invalid={isAccount && displayName.length > 0 && !alias ? true : undefined}
               />
+              {isAccount && <p id="account-alias-hint" className="form-hint">Chỉ dùng chữ cái, dấu cách, dấu nháy hoặc gạch nối.</p>}
             </div>
 
             <div className="setup-row-2">
               <div className="setup-field">
-                <label htmlFor={isGmail ? 'gmail-cohort' : 'guest-cohort'}>Niên khóa</label>
+                <label htmlFor={`${mode}-cohort`}>Niên khóa</label>
                 <select
-                  id={isGmail ? 'gmail-cohort' : 'guest-cohort'}
+                  id={`${mode}-cohort`}
                   value={cohort}
                   onChange={e => { setIncludeClass(false); onCohortChange(e.target.value); }}
                 >
@@ -209,9 +220,9 @@ export function PlayerSetupModal({
               </div>
 
               <div className="setup-field">
-                <label htmlFor={isGmail ? 'gmail-class' : 'guest-class'}>Lớp chuyên</label>
+                <label htmlFor={`${mode}-class`}>Lớp chuyên</label>
                 <select
-                  id={isGmail ? 'gmail-class' : 'guest-class'}
+                  id={`${mode}-class`}
                   value={className}
                   onChange={e => { setIncludeClass(false); onClassNameChange(e.target.value); }}
                 >
@@ -222,7 +233,7 @@ export function PlayerSetupModal({
               </div>
             </div>
 
-            {!isGmail && (
+            {isGuest && (
               <div className="setup-card-options" role="group" aria-label="Tùy chọn tải thẻ cộng đồng">
                 <label className="setup-card-consent">
                   <input
@@ -250,7 +261,7 @@ export function PlayerSetupModal({
               </div>
             )}
 
-            <div className="setup-field">
+            {!isAccount && <div className="setup-field">
               <span className="setup-group-label">Vai trò</span>
               <div className="setup-pills" role="group" aria-label="Vai trò">
                 {PLAYER_ROLES.map(item => (
@@ -265,7 +276,7 @@ export function PlayerSetupModal({
                   </button>
                 ))}
               </div>
-            </div>
+            </div>}
 
             <div className="setup-appearance">
               {AVATAR_SELECTS.map(({ layer, label }) => (
@@ -347,11 +358,12 @@ export function PlayerSetupModal({
               Đừng nhập thông tin nhạy cảm (ngày sinh, số điện thoại, mã học sinh).
             </p>
             {isGmail && gmailError && <p className="form-error" role="alert">{gmailError}</p>}
+            {isAccount && accountError && <p className="form-error" role="alert">{accountError}</p>}
 
-            <button className="button" type="submit" disabled={isGmail && gmailBusy}>
+            <button className="button" type="submit" disabled={(isGmail && gmailBusy) || (isAccount && (accountBusy || !alias))}>
               {isGmail
                 ? (gmailBusy ? 'Đang đăng nhập…' : 'Đăng nhập bằng Gmail →')
-                : 'Tiếp tục với tư cách khách →'}
+                : isAccount ? (accountBusy ? 'Đang lưu…' : 'Lưu hồ sơ') : 'Tiếp tục với tư cách khách →'}
             </button>
           </form>
         </div>
@@ -359,7 +371,9 @@ export function PlayerSetupModal({
         <p className="dialog-note">
           {isGmail
             ? 'Đăng nhập Gmail không tự động xác minh bạn là học sinh CVP; huy hiệu được admin duyệt thủ công qua Messenger.'
-            : 'Khách có thể dạo quanh khuôn viên công khai; thông tin khách chỉ lưu cục bộ trên thiết bị này.'}
+            : isAccount
+              ? 'Hồ sơ tài khoản không xác minh tư cách thành viên CVP hoặc độ tuổi.'
+              : 'Khách có thể dạo quanh khuôn viên công khai; thông tin khách chỉ lưu cục bộ trên thiết bị này.'}
         </p>
       </div>
     </div>

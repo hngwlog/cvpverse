@@ -3,7 +3,7 @@
 Tài liệu này mô tả cách triển khai CVPverse theo **kiến trúc Cloud chuẩn** (Cloudflare Pages + Fly.io Singapore + Supabase) cho tên miền `chuyenvinhphuc.homes`.
 
 > **Lưu ý về cổng phát hành (Release Gate):**
-> Hiện tại mã nguồn đang ở giai đoạn phát triển trước M09–M20: server đã hỗ trợ HTTPS cookie `Secure`, CORS allowlist, `/health`, `/ready` và lưu bền vững qua volume `/data`, nhưng **chưa nối PostgreSQL/Supabase và chưa verify chữ ký Google ID token ở server**. Hãy dùng bản deploy này cho **staging / preview nội bộ** (chưa mở public rộng rãi cho học sinh cho đến khi hoàn tất M09–M20 và rà soát an toàn).
+> M09 bổ sung Google OAuth và hồ sơ riêng tư qua Supabase; xem [QA M09](./qa/M09.md) để biết cấu hình và hạng mục chưa xác minh. Chỉ dùng kiến trúc này cho **staging / preview nội bộ**, chưa mở public rộng rãi cho học sinh cho đến khi hoàn tất các cổng phát hành và rà soát an toàn.
 
 ---
 
@@ -14,14 +14,13 @@ flowchart LR
   User["Trình duyệt (Desktop / Mobile)"] -->|"HTTPS chuyenvinhphuc.homes"| CF["Cloudflare DNS + Pages CDN"]
   CF -->|"Static assets (React + Phaser + Maps)"| Web["apps/web/dist"]
   CF -->|"/health, /api/* (Pages Functions Proxy)"| Fly["Fly.io Singapore (api.chuyenvinhphuc.homes)"]
-  Fly -->|"Hiện tại (staging)"| Vol["Fly Volume /data/cvpverse-store.json"]
-  Fly -.->|"Từ M09+"| Supa["Supabase Singapore (PostgreSQL + Auth + Storage)"]
+  Fly -->|"Khi bật OAuth"| Supa["Supabase Singapore (PostgreSQL + Auth)"]
 ```
 
 - **Frontend (`apps/web`):** Deploy lên **Cloudflare Pages** (miễn phí, CDN toàn cầu tốc độ cao ở Việt Nam).
 - **Same-origin reverse proxy:** `functions/health.ts` và `functions/api/[[path]].ts` tự động chuyển tiếp `/health` và `/api/*` sang `BACKEND_ORIGIN` (`https://api.chuyenvinhphuc.homes`) để trình duyệt luôn giao tiếp cùng origin `https://chuyenvinhphuc.homes` (giữ cookie `HttpOnly; Secure; SameSite=Lax` an toàn, không vướng cross-site cookie).
 - **Backend (`apps/server`):** Chạy Docker Node 22.15 trên **Fly.io (region `sin` – Singapore)** với 1 machine luôn chạy (`min_machines_running = 1`), sẵn sàng mở rộng WebSocket / Colyseus cho multiplayer ở M10+.
-- **Database:** Tạm dùng Fly Volume `/data` cho staging; nâng cấp sang **Supabase (region Singapore)** ở M09 với schema mẫu trong `docs/sql/001_verification_profiles.sql`.
+- **Database:** Hồ sơ tài khoản M09 dùng Supabase PostgreSQL. File JSON thử nghiệm không được nhập vào hồ sơ tài khoản.
 
 ---
 
@@ -45,6 +44,8 @@ fly auth login
 ```
 
 ### 3.1. Tạo app & persistent volume tại Singapore (`sin`)
+
+Volume bên dưới chỉ để tương thích với cấu hình Fly hiện có; không chứa hồ sơ tài khoản M09.
 
 Nếu tên `cvpverse-api` trong `fly.toml` đã có người dùng trên Fly.io, đổi trường `app = '...'` trong `fly.toml` thành tên duy nhất của bạn (ví dụ `cvpverse-api-vn`).
 
@@ -126,12 +127,9 @@ Repo đã có sẵn workflow `.github/workflows/deploy-api.yml`: mỗi khi bạn
 
 ---
 
-## 5. Bước 4 — Chuẩn bị Supabase (cho M09+)
+## 5. Bước 4 — Chuẩn bị Supabase cho M09
 
-Khi sẵn sàng chuyển từ file JSON staging sang PostgreSQL chính thức:
-1. Tạo project mới trên [Supabase](https://supabase.com) ở region **Southeast Asia (Singapore)**.
-2. Mở **SQL Editor** và chạy migration nền tảng từ `docs/sql/001_verification_profiles.sql`.
-3. Không bao giờ đưa `SUPABASE_SERVICE_ROLE_KEY` ra frontend (`apps/web`); chỉ lưu trong `fly secrets set`.
+Xác minh cấu hình và migration [M09](../supabase/migrations/20261205090000_account_profiles.sql) ở local theo [QA M09](./qa/M09.md) trước. Khi được phép triển khai, khai báo callback HTTPS cho origin chính, cấu hình máy chủ với publishable key, và giữ đúng một tiến trình API vì phiên M09 chưa dùng kho chia sẻ. Không dùng schema mẫu của luồng Gmail, seed local hoặc service-role key cho luồng đăng nhập.
 
 ---
 
