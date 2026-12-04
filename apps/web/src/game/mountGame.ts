@@ -25,6 +25,20 @@ import {
 } from './rooms';
 
 import {
+  createNpcTextures,
+  findNearestNpc,
+  npcTextureKey,
+  spawnNpcsForMap,
+  updateNpcs,
+  type NpcDialogue,
+  type NpcInstance,
+} from './npcs';
+import {
+  findNearestSportActivity,
+  getSportsActivitiesForMap,
+  type SportActivityPoint,
+} from './sportsGames';
+import {
   createVehicleTextures,
   extractVehicles,
   findNearestParkedVehicle,
@@ -40,7 +54,7 @@ import {
 } from './vehicles';
 
 export type ActiveInteraction = {
-  kind: 'portal' | 'seat' | 'stand' | 'vehicle';
+  kind: 'portal' | 'seat' | 'stand' | 'vehicle' | 'npc' | 'sport';
   id: string;
   actionLabel: string;
 };
@@ -56,6 +70,8 @@ type Callbacks = {
   onRoomChange?: (room: RoomDefinition, context: RoomContext) => void;
   onInteractionChange?: (interaction: ActiveInteraction | null) => void;
   onVehicleChange?: (vehicle: ActiveVehicleState | null) => void;
+  onNpcDialogue?: (dialogue: NpcDialogue) => void;
+  onSportOpen?: (activity: SportActivityPoint) => void;
   onNotice?: (message: string | null) => void;
   onStairsOpen?: (room: RoomDefinition, context: RoomContext) => void;
 };
@@ -148,6 +164,8 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
   let activeInteraction: ActiveInteraction | null = null;
   let nearestPrompt: InteractionPrompt | null = null;
   let nearestVehicle: ParkedVehicle | null = null;
+  let nearestNpc: NpcInstance | null = null;
+  let nearestSport: SportActivityPoint | null = null;
   let sittingSeat: SeatPoint | null = null;
   let standReturnPos: Vector | null = null;
   let activeVehicle: VehicleSpec | null = null;
@@ -226,6 +244,8 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     standReturnPos = null;
     nearestPrompt = null;
     nearestVehicle = null;
+    nearestNpc = null;
+    nearestSport = null;
     emitInteraction(null);
     clearInput();
     callbacks.onLandmark?.(null);
@@ -291,6 +311,23 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     if (!nearestPrompt) {
       if (!activeVehicle && nearestVehicle) {
         sceneHandle?.mountParked(nearestVehicle);
+        return;
+      }
+      if (!activeVehicle && nearestNpc) {
+        clearInput();
+        callbacks.onNpcDialogue?.({
+          npcId: nearestNpc.id,
+          name: nearestNpc.name,
+          roleTitle: nearestNpc.roleTitle,
+          role: nearestNpc.role,
+          lines: nearestNpc.lines,
+          rewardItemId: nearestNpc.rewardItemId,
+        });
+        return;
+      }
+      if (!activeVehicle && nearestSport) {
+        clearInput();
+        callbacks.onSportOpen?.(nearestSport);
       }
       return;
     }
@@ -448,6 +485,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
         createChibiPlayerTextures(this, callbacks.playerAppearance);
       }
       createVehicleTextures(this, callbacks.playerAppearance);
+      createNpcTextures(this);
       this.scene.start('Campus');
     }
   }
@@ -456,6 +494,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     private playerShadow: Phaser.GameObjects.Image | undefined;
     private nameplate: Phaser.GameObjects.Text | undefined;
     private moveMarker: Phaser.GameObjects.Graphics | undefined;
+    private sportMarkerFx: Phaser.GameObjects.Graphics | undefined;
     private atmosphere: AtmosphereHandle | undefined;
     private signage: InteriorSignageHandle | undefined;
     private world = { x: 0, y: 0, width: map.width * 32, height: map.height * 32 };
@@ -464,6 +503,9 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     private seats: SeatPoint[] = [];
     private markers: MapObject[] = [];
     private parkedSprites: Phaser.GameObjects.Image[] = [];
+    private npcs: NpcInstance[] = [];
+    private npcNodes: Array<{ sprite: Phaser.GameObjects.Image; label?: Phaser.GameObjects.Text }> = [];
+    private sportPoints: SportActivityPoint[] = [];
     private position: Vector = { x: 0, y: 0 };
     private direction: 'down' | 'up' | 'left' | 'right' = 'down';
     private movePath: Vector[] = [];
@@ -577,6 +619,8 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
       if (sittingSeat) {
         nearestPrompt = null;
         nearestVehicle = null;
+        nearestNpc = null;
+        nearestSport = null;
         emitInteraction({ kind: 'stand', id: sittingSeat.name, actionLabel: 'Đứng dậy' });
         return;
       }
@@ -591,6 +635,8 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
       );
       if (nearestPrompt) {
         nearestVehicle = null;
+        nearestNpc = null;
+        nearestSport = null;
         emitInteraction({
           kind: nearestPrompt.kind,
           id: nearestPrompt.id,
@@ -601,6 +647,8 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
       if (!activeVehicle) {
         nearestVehicle = findNearestParkedVehicle(position, this.currentParkedVehicles(), 48);
         if (nearestVehicle) {
+          nearestNpc = null;
+          nearestSport = null;
           emitInteraction({
             kind: 'vehicle',
             id: nearestVehicle.id,
@@ -608,8 +656,29 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
           });
           return;
         }
+        nearestNpc = findNearestNpc(position, this.npcs, 52);
+        if (nearestNpc) {
+          nearestSport = null;
+          emitInteraction({
+            kind: 'npc',
+            id: nearestNpc.id,
+            actionLabel: `Nói chuyện · ${nearestNpc.name}`,
+          });
+          return;
+        }
+        nearestSport = findNearestSportActivity(position, currentMapId);
+        if (nearestSport) {
+          emitInteraction({
+            kind: 'sport',
+            id: nearestSport.id,
+            actionLabel: `${nearestSport.icon} ${nearestSport.actionLabel}`,
+          });
+          return;
+        }
       } else {
         nearestVehicle = null;
+        nearestNpc = null;
+        nearestSport = null;
       }
       emitInteraction(null);
     }
@@ -661,9 +730,44 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
         if (object.gid) renderTile(object.gid, object.x, object.y, object.width, object.height, object.y, 1);
       }
       this.moveMarker = typeof this.add.graphics === 'function' ? this.add.graphics().setDepth(-0.36) : undefined;
+      this.sportMarkerFx = typeof this.add.graphics === 'function' ? this.add.graphics().setDepth(-0.37) : undefined;
       this.clearMovePath();
       this.parkedSprites = [];
       this.syncParkedVehicleSprites();
+
+      // Spawn permanent gate security guards & randomized strolling teachers
+      this.npcs = spawnNpcsForMap(currentMapId, this.grid);
+      this.npcNodes = this.npcs.map(npc => {
+        const sprite = this.add
+          .image(npc.x, npc.y, npcTextureKey(npc.role, npc.direction))
+          .setOrigin(0.5, 1)
+          .setDepth(npc.y);
+        let label: Phaser.GameObjects.Text | undefined;
+        if (typeof this.add.text === 'function') {
+          const shortName = npc.name.split(' (')[0] ?? npc.name;
+          label = this.add.text(npc.x, npc.y - 38, shortName, {
+            fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+            fontSize: '6.5px',
+            fontStyle: 'bold',
+            color: npc.role === 'guard' ? '#fde68a' : '#e0f2fe',
+            backgroundColor: npc.role === 'guard' ? '#1e3a5fd0' : '#1b4332d0',
+            padding: { left: 3, right: 3, top: 1, bottom: 1 },
+            resolution: 3,
+          }).setOrigin(0.5, 1).setDepth(this.world.height + 3);
+        }
+        return { sprite, label };
+      });
+      this.sportPoints = getSportsActivitiesForMap(currentMapId);
+      if (this.sportMarkerFx && this.sportPoints.length > 0) {
+        this.sportMarkerFx.clear();
+        for (const sp of this.sportPoints) {
+          this.sportMarkerFx.fillStyle(0x38bdf8, 0.16);
+          this.sportMarkerFx.fillEllipse(sp.x, sp.y, 44, 24);
+          this.sportMarkerFx.lineStyle(1.5, 0xfde68a, 0.85);
+          this.sportMarkerFx.strokeEllipse(sp.x, sp.y, 44, 24);
+        }
+      }
+
       this.playerShadow = this.add.image(this.position.x, this.position.y - 1, 'player-shadow').setOrigin(0.5, 0.5).setDepth(-0.35);
       this.player = this.add.image(this.position.x, this.position.y, `player-${this.direction}-0`).setOrigin(0.5, 1);
       if (callbacks.guestName && typeof this.add.text === 'function') {
@@ -884,6 +988,15 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     update(time: number, delta: number) {
       if (!active || !this.player) return;
       this.atmosphere?.update(time, delta);
+      if (this.npcs.length > 0) {
+        updateNpcs(this.npcs, this.position, delta, this.grid, Boolean(callbacks.reducedMotion));
+        this.npcs.forEach((npc, idx) => {
+          const node = this.npcNodes[idx];
+          if (!node) return;
+          node.sprite.setPosition(npc.x, npc.y).setDepth(npc.y).setTexture(npcTextureKey(npc.role, npc.direction));
+          node.label?.setPosition(npc.x, npc.y - 38);
+        });
+      }
       const seconds = Math.min(delta, 250) / 1000;
       const keyboard = { x: Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft')), y: Number(keys.has('s') || keys.has('arrowdown')) - Number(keys.has('w') || keys.has('arrowup')) };
       const input = normalize({ x: keyboard.x + touch.x, y: keyboard.y + touch.y });

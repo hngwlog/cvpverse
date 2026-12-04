@@ -91,6 +91,25 @@ test('M06 rooms and transitions: stairs-only lobby, West labs, 4 East wings (A1-
   await page.getByRole('button', { name: 'Đỗ xe (F)' }).click();
   await expect(page.locator('.vehicle-pill')).toHaveCount(0);
 
+  // 9. Verify playable Game Dock (Túi đồ, Thông tin, Bạn bè, Chat read-only for guest) & Sports Mini-Game!
+  await page.getByRole('button', { name: /Túi đồ/ }).click();
+  await expect(page.locator('.inv-detail')).toContainText('Thẻ CVPverse (Mô phỏng)');
+  await page.getByRole('button', { name: /Thông tin/ }).click();
+  await expect(page.getByText('Kỷ lục thể thao CVP')).toBeVisible();
+  await page.getByRole('button', { name: /Bạn bè/ }).click();
+  await expect(page.getByText('Minh Khôi')).toBeVisible();
+  await page.getByRole('button', { name: /Chat/ }).click();
+  await expect(page.getByText(/Chế độ Khách chỉ xem/)).toBeVisible();
+  await page.getByRole('button', { name: 'Đóng bảng' }).click();
+
+  await page.getByRole('button', { name: 'Hướng dẫn' }).click();
+  await page.getByRole('button', { name: 'Nhà đa năng' }).click();
+  await page.getByRole('button', { name: /Ném rổ/ }).click();
+  await expect(page.getByRole('dialog', { name: /Ném rổ 3 điểm/ })).toBeVisible();
+  await page.getByRole('button', { name: /Ném rổ \(Space\)/ }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: /Ném rổ 3 điểm/ })).toHaveCount(0);
+
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(errors).toEqual([]);
 });

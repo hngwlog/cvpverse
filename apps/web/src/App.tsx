@@ -396,6 +396,9 @@ export function App() {
           reducedMotion={reducedMotion}
           mapId={activeMap}
           guestName={activeBaseName}
+          cohortTag={activeShortTag || undefined}
+          roleLabel={account ? 'Thành viên CVP' : guestProfile.role === 'alumni' ? 'Cựu học sinh' : guestProfile.role === 'visitor' ? 'Khách tham quan' : 'Học sinh CVP'}
+          isSignedIn={Boolean(account)}
           playerAppearance={guestProfile.appearance}
           onRoomChange={handleRoomChange}
           viewportRef={gameViewportRef}
@@ -416,7 +419,7 @@ export function App() {
           </nav>
         </GameViewport>
         <p className="game-disclosure">{activeRoom.genericLabel}</p>
-        <p id="game-instructions" className="game-instructions">WASD / mũi tên / Click chuột · Phím E để tương tác</p>
+        <p id="game-instructions" className="game-instructions">WASD / Click · E tương tác · F đỗ xe</p>
         {fullscreenError && <p className="fullscreen-note" role="status">Trình duyệt không hỗ trợ toàn màn hình; bạn vẫn có thể chơi trong cửa sổ.</p>}
         {gamePanel && <div className="game-panel-backdrop"><div className="game-panel" ref={gamePanelRef} role="dialog" aria-modal="true" aria-labelledby="game-panel-title">
           <button className="close" type="button" onClick={() => setGamePanel(null)} aria-label="Đóng">×</button>

@@ -1,8 +1,23 @@
-import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
-import type { PlayerAppearance } from './playerProfile';
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
+import { DEFAULT_APPEARANCE, type PlayerAppearance } from './playerProfile';
 import { campusLandmarkName } from './game/campusLabels';
 import type { ActiveInteraction, GameHandle } from './game/mountGame';
+import type { NpcDialogue } from './game/npcs';
+import {
+  ITEM_CATALOG,
+  formatClockNow,
+  grantInventoryItem,
+  loadPlayerState,
+  recordRoomVisit,
+  savePlayerState,
+  type InventoryItemId,
+  type LocalPlayerState,
+  type RoomChatMessage,
+} from './game/playerState';
+import { SPORT_ACTIVITIES, type SportActivityPoint } from './game/sportsGames';
 import type { ActiveVehicleState } from './game/vehicles';
+import { GameDock, NpcDialogueBox, type DockTab } from './GameDock';
+import { SportsActivityModal } from './SportsActivityModal';
 import {
   CLASSROOM_ERAS,
   CVP_CLASSES,
@@ -29,6 +44,9 @@ export function GameViewport({
   reducedMotion,
   mapId,
   guestName,
+  cohortTag,
+  roleLabel,
+  isSignedIn = false,
   playerAppearance,
   onRoomChange,
   viewportRef,
@@ -38,6 +56,9 @@ export function GameViewport({
   reducedMotion: boolean;
   mapId?: string;
   guestName?: string;
+  cohortTag?: string;
+  roleLabel?: string;
+  isSignedIn?: boolean;
   playerAppearance?: PlayerAppearance;
   onRoomChange?: (room: RoomDefinition, context: RoomContext) => void;
   viewportRef?: Ref<GameViewportHandle>;
@@ -54,13 +75,114 @@ export function GameViewport({
   const [vehicle, setVehicle] = useState<ActiveVehicleState | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [stairsOpen, setStairsOpen] = useState(false);
+  const [dockTab, setDockTab] = useState<DockTab | null>(null);
+  const [activeDialogue, setActiveDialogue] = useState<NpcDialogue | null>(null);
+  const [dialogueRewardNote, setDialogueRewardNote] = useState<string | null>(null);
+  const [activeSport, setActiveSport] = useState<SportActivityPoint | null>(null);
+  const [playerState, setPlayerState] = useState<LocalPlayerState>(() => loadPlayerState());
+  const [chatMessages, setChatMessages] = useState<RoomChatMessage[]>(() => [
+    {
+      id: 'welcome-1',
+      sender: 'CVPverse',
+      text: 'Chào mừng về CVP! Bấm E gần Bác bảo vệ, thầy cô, xe dưới hầm B1 hoặc sân thể thao để tương tác.',
+      kind: 'system',
+      timestamp: formatClockNow(),
+    },
+  ]);
   const [classroomEraId, setClassroomEraId] = useState<string>(CLASSROOM_ERAS[0]?.id ?? 'era-2025-2026');
   const [attempt, setAttempt] = useState(0);
   const [stick, setStick] = useState({ x: 0, y: 0 });
   const [systemReducedMotion, setSystemReducedMotion] = useState(() => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const effectiveActive = active && !stairsOpen;
+  const effectiveActive = active && !stairsOpen && !activeDialogue && !activeSport && dockTab !== 'chat';
   const activeRef = useRef(effectiveActive);
   activeRef.current = effectiveActive;
+
+  const appendChat = useCallback((sender: string, text: string, kind: RoomChatMessage['kind'], tag?: string) => {
+    setChatMessages(prev => [
+      ...prev.slice(-39),
+      { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, sender, tag, text, kind, timestamp: formatClockNow() },
+    ]);
+  }, []);
+
+  const updatePlayerState = useCallback((updater: (prev: LocalPlayerState) => LocalPlayerState) => {
+    setPlayerState(prev => {
+      const next = updater(prev);
+      savePlayerState(next);
+      return next;
+    });
+  }, []);
+
+  const handleNpcDialogue = useCallback((dialogue: NpcDialogue) => {
+    setActiveDialogue(dialogue);
+    let rewardMsg: string | null = null;
+    updatePlayerState(prev => {
+      let next = prev;
+      if (!prev.talkedNpcIds.includes(dialogue.npcId)) {
+        next = { ...next, talkedNpcIds: [...next.talkedNpcIds, dialogue.npcId], points: next.points + 5 };
+      }
+      if (dialogue.rewardItemId && Object.hasOwn(ITEM_CATALOG, dialogue.rewardItemId)) {
+        const itemId = dialogue.rewardItemId as InventoryItemId;
+        const granted = grantInventoryItem(next, itemId);
+        next = granted.state;
+        if (granted.added) {
+          rewardMsg = `🎁 Đã nhận vật phẩm mới: ${ITEM_CATALOG[itemId].icon} ${ITEM_CATALOG[itemId].name}`;
+        }
+      }
+      return next;
+    });
+    setDialogueRewardNote(rewardMsg);
+    appendChat(dialogue.name, dialogue.lines[0] ?? 'Chào em!', 'npc', dialogue.roleTitle);
+  }, [appendChat, updatePlayerState]);
+
+  const handleSportComplete = useCallback((activity: SportActivityPoint, finalScore: number) => {
+    let earnedBadge: string | null = null;
+    updatePlayerState(prev => {
+      const best = Math.max(prev.bestScores[activity.sport], finalScore);
+      let next: LocalPlayerState = {
+        ...prev,
+        points: prev.points + Math.max(5, finalScore * 2),
+        bestScores: { ...prev.bestScores, [activity.sport]: best },
+      };
+      if (finalScore >= activity.badgeThreshold) {
+        const granted = grantInventoryItem(next, activity.badgeItemId);
+        next = granted.state;
+        if (granted.added) {
+          earnedBadge = ITEM_CATALOG[activity.badgeItemId].name;
+        }
+      }
+      return next;
+    });
+    const who = guestName || 'Bạn';
+    appendChat(
+      'Hoạt động thể thao',
+      `${who} vừa đạt ${finalScore} ${activity.unitLabel} ở ${activity.title}${earnedBadge ? ` và nhận ${earnedBadge}!` : '!'}`,
+      'system',
+    );
+    if (earnedBadge) {
+      setNotice(`🏆 Đã mở khóa ${earnedBadge} trong Túi đồ!`);
+    }
+  }, [appendChat, guestName, updatePlayerState]);
+
+  const handleUseItem = useCallback((itemId: InventoryItemId) => {
+    const spec = ITEM_CATALOG[itemId];
+    if (!spec) return;
+    setNotice(`${spec.icon} ${spec.useMessage}`);
+    appendChat(guestName || 'Bạn', spec.useMessage, 'system');
+  }, [appendChat, guestName]);
+
+  const handleToggleBuddy = useCallback((buddyId: string) => {
+    updatePlayerState(prev => {
+      const exists = prev.addedBuddyIds.includes(buddyId);
+      return {
+        ...prev,
+        addedBuddyIds: exists ? prev.addedBuddyIds.filter(id => id !== buddyId) : [...prev.addedBuddyIds, buddyId],
+      };
+    });
+  }, [updatePlayerState]);
+
+  const handleSendChat = useCallback((text: string) => {
+    appendChat(guestName || 'Thành viên CVP', text, 'player', cohortTag);
+  }, [appendChat, cohortTag, guestName]);
 
   useImperativeHandle(viewportRef, () => ({
     enterRoom(targetMapId: string, targetSpawnName?: string, context?: Partial<RoomContext>) {
@@ -122,6 +244,8 @@ export function GameViewport({
             if (cancelled) return;
             setRoom(nextRoom);
             setRoomCtx(nextCtx);
+            setActiveDialogue(null);
+            updatePlayerState(prev => recordRoomVisit(prev, nextRoom.mapId));
             onRoomChange?.(nextRoom, nextCtx);
           },
           onInteractionChange: nextInteraction => {
@@ -131,6 +255,14 @@ export function GameViewport({
           onVehicleChange: nextVehicle => {
             if (cancelled) return;
             setVehicle(nextVehicle);
+          },
+          onNpcDialogue: dialogue => {
+            if (cancelled) return;
+            handleNpcDialogue(dialogue);
+          },
+          onSportOpen: activity => {
+            if (cancelled) return;
+            setActiveSport(activity);
           },
           onNotice: nextNotice => {
             if (cancelled) return;
@@ -155,7 +287,7 @@ export function GameViewport({
       }
     }).catch(fail);
     return () => { cancelled = true; gameRef.current?.destroy(); gameRef.current = null; };
-  }, [attempt, guestName, mapId, onRoomChange, playerAppearance, reducedMotion, systemReducedMotion]);
+  }, [attempt, guestName, handleNpcDialogue, mapId, onRoomChange, playerAppearance, reducedMotion, systemReducedMotion, updatePlayerState]);
 
   useEffect(() => {
     gameRef.current?.setActive(effectiveActive);
@@ -265,22 +397,56 @@ export function GameViewport({
               </button>
             )}
             {room.kind === 'sports-hall' && (
-              <button
-                type="button"
-                className="room-nav-btn"
-                onClick={() => gameRef.current?.enterRoom('room-pool', 'from-sports')}
-              >
-                Xuống Bể bơi
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="room-nav-btn"
+                  onClick={() => {
+                    const act = SPORT_ACTIVITIES.find(item => item.id === 'sport-hall-basketball');
+                    if (act) setActiveSport(act);
+                  }}
+                >
+                  🏀 Ném rổ
+                </button>
+                <button
+                  type="button"
+                  className="room-nav-btn"
+                  onClick={() => {
+                    const act = SPORT_ACTIVITIES.find(item => item.id === 'sport-hall-badminton');
+                    if (act) setActiveSport(act);
+                  }}
+                >
+                  🏸 Cầu lông
+                </button>
+                <button
+                  type="button"
+                  className="room-nav-btn"
+                  onClick={() => gameRef.current?.enterRoom('room-pool', 'from-sports')}
+                >
+                  Xuống Bể bơi
+                </button>
+              </>
             )}
             {room.kind === 'pool' && (
-              <button
-                type="button"
-                className="room-nav-btn"
-                onClick={() => gameRef.current?.enterRoom('room-sports-hall', 'from-pool')}
-              >
-                Lên Nhà đa năng
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="room-nav-btn"
+                  onClick={() => {
+                    const act = SPORT_ACTIVITIES.find(item => item.id === 'sport-pool-swim');
+                    if (act) setActiveSport(act);
+                  }}
+                >
+                  🏊 Bơi 50m
+                </button>
+                <button
+                  type="button"
+                  className="room-nav-btn"
+                  onClick={() => gameRef.current?.enterRoom('room-sports-hall', 'from-pool')}
+                >
+                  Lên Nhà đa năng
+                </button>
+              </>
             )}
             {room.kind === 'garage' && (
               <button
@@ -517,7 +683,7 @@ export function GameViewport({
         </p>
       )}
     </div>
-    {status === 'ready' && interaction && !stairsOpen && (
+    {status === 'ready' && interaction && !stairsOpen && !activeDialogue && !activeSport && (
       <button
         type="button"
         className="interact-pill"
@@ -526,6 +692,42 @@ export function GameViewport({
         <kbd aria-hidden="true">E</kbd>
         <span>{interaction.actionLabel}</span>
       </button>
+    )}
+    {status === 'ready' && activeDialogue && (
+      <NpcDialogueBox
+        dialogue={activeDialogue}
+        rewardNotice={dialogueRewardNote}
+        onClose={() => {
+          setActiveDialogue(null);
+          setDialogueRewardNote(null);
+        }}
+      />
+    )}
+    {status === 'ready' && activeSport && (
+      <SportsActivityModal
+        activity={activeSport}
+        bestScore={playerState.bestScores[activeSport.sport]}
+        reducedMotion={reducedMotion || systemReducedMotion}
+        onComplete={handleSportComplete}
+        onClose={() => setActiveSport(null)}
+      />
+    )}
+    {status === 'ready' && !stairsOpen && !activeSport && (
+      <GameDock
+        activeTab={dockTab}
+        onToggleTab={setDockTab}
+        playerState={playerState}
+        displayName={guestName || 'Người bạn'}
+        cohortTag={cohortTag}
+        roleLabel={roleLabel || 'Khám phá CVP'}
+        appearance={playerAppearance ?? DEFAULT_APPEARANCE}
+        isSignedIn={isSignedIn}
+        roomTitle={room.shortTitle}
+        chatMessages={chatMessages}
+        onSendChat={handleSendChat}
+        onUseItem={handleUseItem}
+        onToggleBuddy={handleToggleBuddy}
+      />
     )}
     {stairsOpen && (
       <div className="game-panel-backdrop" onClick={() => setStairsOpen(false)}>
