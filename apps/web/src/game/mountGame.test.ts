@@ -163,6 +163,40 @@ describe('game scene lifecycle', () => {
     expect(mock.position).toHaveBeenLastCalledWith(100, 250);
     handle.destroy();
   });
+  it('spawns at the gate, the lobby entrance and the courtyard return point', () => {
+    prepareObserver();
+    mock.failWorld = false;
+    const onError = vi.fn();
+    const handle = mountGame(document.createElement('div'), { mapId: 'campus-cvp', onReady: vi.fn(), onError });
+    let scene = campus();
+    scene.create();
+    const walk = (y: number, frames: number) => {
+      handle.setInput({ x: 0, y });
+      for (let frame = 1; frame <= frames; frame += 1) scene.update(frame * 16, 16);
+      handle.setInput({ x: 0, y: 0 });
+    };
+
+    walk(0, 1);
+    expect(mock.position).toHaveBeenLastCalledWith(1092, 2048);
+    for (const framesToEntrance of [172, 5, 5]) {
+      walk(-1, framesToEntrance);
+      handle.triggerInteract();
+      scene = campus();
+      scene.create();
+      walk(0, 1);
+      expect(mock.position).toHaveBeenLastCalledWith(512, 428);
+      walk(-1, 16);
+      expect(mock.position).toHaveBeenLastCalledWith(512, 396);
+      walk(1, 16);
+      handle.triggerInteract();
+      scene = campus();
+      scene.create();
+      walk(0, 1);
+      expect(mock.position).toHaveBeenLastCalledWith(1120, 1712);
+    }
+    expect(onError).not.toHaveBeenCalled();
+    handle.destroy();
+  });
   it('routes between C3 and C4 via floor 2 and restores the room door on exit', () => {
     prepareObserver();
     mock.failWorld = false;
