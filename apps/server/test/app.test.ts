@@ -13,12 +13,42 @@ import { createApp } from '../src/app.js';
 
 const TEST_ADMIN_TOKEN = 'test-only-admin-review-token';
 
+it('does not expose account or verification operations by default', async () => {
+  const server = createApp().listen(0, '127.0.0.1');
+  try {
+    await new Promise<void>((resolve, reject) => {
+      server.once('listening', resolve);
+      server.once('error', reject);
+    });
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('Server did not bind');
+    const url = `http://127.0.0.1:${address.port}`;
+    const config = await fetch(url + AUTH_CONFIG_PATH);
+    expect(await config.json()).toMatchObject({ devGmailLoginEnabled: false, messengerConfigured: false });
+    const session = await fetch(url + AUTH_SESSION_PATH);
+    expect(await session.json()).toEqual({ user: null });
+    for (const [path, method] of [
+      [AUTH_GMAIL_PATH, 'POST'],
+      [VERIFICATION_REQUEST_PATH, 'POST'],
+      [ADMIN_VERIFICATIONS_PATH, 'GET'],
+      [`${ADMIN_VERIFICATIONS_PATH}/fixture/decision`, 'POST'],
+    ]) {
+      const result = await fetch(url + path, { method });
+      expect(result.status).toBe(404);
+      expect(result.headers.has('set-cookie')).toBe(false);
+    }
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
+
 describe('HTTP API', () => {
   let server: Server;
   let baseUrl: string;
 
   beforeAll(async () => {
     server = createApp({
+      devGmailLoginEnabled: true,
       adminReviewToken: TEST_ADMIN_TOKEN,
       messengerAdminUrl: 'https://m.me/cvpverse-test',
     }).listen(0, '127.0.0.1');
@@ -172,6 +202,7 @@ describe('Cloud HTTP hardening (CORS allowlist and Secure cookies)', () => {
 
   beforeAll(async () => {
     server = createApp({
+      devGmailLoginEnabled: true,
       allowedOrigins: ['https://chuyenvinhphuc.homes'],
       trustProxy: true,
       cookieSecure: true,

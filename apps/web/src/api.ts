@@ -18,7 +18,7 @@ import {
 
 export const DEFAULT_AUTH_CONFIG: AuthConfigResponse = {
   googleClientId: null,
-  devGmailLoginEnabled: true,
+  devGmailLoginEnabled: false,
   messengerAdminUrl: null,
   messengerConfigured: false,
 };

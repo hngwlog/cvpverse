@@ -53,17 +53,9 @@ fly apps create cvpverse-api
 fly volumes create cvpverse_data --region sin --size 1
 ```
 
-### 3.2. Cấu hình secrets (không commit vào git)
+### 3.2. Chế độ Khách
 
-Tạo một token quản trị ngẫu nhiên mạnh (`openssl rand -hex 32`) và đặt secrets trên Fly.io:
-
-```sh
-fly secrets set \
-  ADMIN_REVIEW_TOKEN="$(openssl rand -hex 32)" \
-  MESSENGER_ADMIN_URL="https://m.me/your-messenger-handle"
-```
-
-> Chỉ đặt `GOOGLE_CLIENT_ID` sau khi hoàn tất xác thực chữ ký Google ID token ở server (M09).
+Bản triển khai chỉ mở Chế độ Khách. Đăng nhập, gửi yêu cầu Messenger và duyệt huy hiệu bị khóa ở máy chủ cho tới khi có xác thực thật (M09). Không cần cấu hình secret cho các luồng này.
 
 ### 3.3. Deploy container từ `Dockerfile`
 

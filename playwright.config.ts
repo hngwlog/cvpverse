@@ -11,6 +11,7 @@ export default defineConfig({
   ],
   webServer: {
     command: 'pnpm dev',
+    env: { NODE_ENV: 'test', CVP_DEV_GMAIL_LOGIN: 'true' },
     url: 'http://127.0.0.1:5173',
     reuseExistingServer: false,
     timeout: 120_000,

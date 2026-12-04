@@ -4,7 +4,7 @@ export interface ServerConfig {
 }
 
 export interface AuthServerOptions {
-  googleClientId: string | null;
+  devGmailLoginEnabled: boolean;
   adminReviewToken: string | null;
   messengerAdminUrl: string | null;
   dataFile: string | null;
@@ -88,11 +88,12 @@ function readAllowedOrigins(raw: string | undefined): string[] {
 }
 
 export function readAuthOptions(env: NodeJS.ProcessEnv = process.env): AuthServerOptions {
-  const googleClientId = env.GOOGLE_CLIENT_ID?.trim() || null;
+  const devGmailLoginEnabled = (env.NODE_ENV === 'development' || env.NODE_ENV === 'test')
+    && readBooleanFlag(env.CVP_DEV_GMAIL_LOGIN, 'CVP_DEV_GMAIL_LOGIN', false);
   const adminReviewToken = env.ADMIN_REVIEW_TOKEN?.trim() || null;
   const messengerAdminUrl = readOptionalUrl(env.MESSENGER_ADMIN_URL, 'MESSENGER_ADMIN_URL');
   const dataFile = env.CVP_DATA_FILE?.trim() || null;
-  return { googleClientId, adminReviewToken, messengerAdminUrl, dataFile };
+  return { devGmailLoginEnabled, adminReviewToken, messengerAdminUrl, dataFile };
 }
 
 export function readCloudOptions(env: NodeJS.ProcessEnv = process.env): CloudServerOptions {

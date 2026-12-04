@@ -83,7 +83,7 @@ function isDataDirectoryWritable(dataFile: string | null): boolean {
 
 export function createApp(options: Partial<ServerAppOptions> = {}) {
   const config: ServerAppOptions = {
-    googleClientId: options.googleClientId ?? null,
+    devGmailLoginEnabled: options.devGmailLoginEnabled ?? false,
     adminReviewToken: options.adminReviewToken ?? null,
     messengerAdminUrl: options.messengerAdminUrl ?? null,
     dataFile: options.dataFile ?? null,
@@ -160,21 +160,25 @@ export function createApp(options: Partial<ServerAppOptions> = {}) {
 
   app.get(AUTH_CONFIG_PATH, (_request, response) => {
     const payload: AuthConfigResponse = {
-      googleClientId: config.googleClientId,
-      devGmailLoginEnabled: !config.googleClientId,
-      messengerAdminUrl: config.messengerAdminUrl,
-      messengerConfigured: Boolean(config.messengerAdminUrl),
+      googleClientId: null,
+      devGmailLoginEnabled: config.devGmailLoginEnabled,
+      messengerAdminUrl: config.devGmailLoginEnabled ? config.messengerAdminUrl : null,
+      messengerConfigured: config.devGmailLoginEnabled && Boolean(config.messengerAdminUrl),
     };
     response.json(payload);
   });
 
   app.get(AUTH_SESSION_PATH, (request, response) => {
     const token = parseCookie(request.headers.cookie, SESSION_COOKIE);
-    const payload: SessionResponse = { user: store.getUserBySession(token) };
+    const payload: SessionResponse = { user: config.devGmailLoginEnabled ? store.getUserBySession(token) : null };
     response.json(payload);
   });
 
   app.post(AUTH_GMAIL_PATH, (request, response) => {
+    if (!config.devGmailLoginEnabled) {
+      response.status(404).json({ error: 'Tính năng tài khoản chưa mở.' });
+      return;
+    }
     if (!allowWrite(`gmail:${request.ip ?? 'local'}`)) {
       response.status(429).json({ error: 'Thao tác quá nhanh, vui lòng thử lại sau ít phút.' });
       return;
@@ -182,10 +186,6 @@ export function createApp(options: Partial<ServerAppOptions> = {}) {
     const body = request.body as Record<string, unknown> | null;
     if (!body || typeof body !== 'object') {
       response.status(400).json({ error: 'Dữ liệu đăng nhập không hợp lệ.' });
-      return;
-    }
-    if (config.googleClientId && (typeof body.idToken !== 'string' || !body.idToken.trim())) {
-      response.status(401).json({ error: 'Yêu cầu mã xác thực Google OAuth hợp lệ.' });
       return;
     }
     if (!isGmailAddress(body.email)) {
@@ -219,6 +219,10 @@ export function createApp(options: Partial<ServerAppOptions> = {}) {
   });
 
   app.post(VERIFICATION_REQUEST_PATH, (request, response) => {
+    if (!config.devGmailLoginEnabled) {
+      response.status(404).json({ error: 'Tính năng tài khoản chưa mở.' });
+      return;
+    }
     if (!allowWrite(`verify:${request.ip ?? 'local'}`)) {
       response.status(429).json({ error: 'Thao tác quá nhanh, vui lòng thử lại sau ít phút.' });
       return;
@@ -246,12 +250,20 @@ export function createApp(options: Partial<ServerAppOptions> = {}) {
   });
 
   app.get(ADMIN_VERIFICATIONS_PATH, (request, response) => {
+    if (!config.devGmailLoginEnabled) {
+      response.status(404).json({ error: 'Tính năng tài khoản chưa mở.' });
+      return;
+    }
     if (!requireAdmin(request, response)) return;
     const payload: AdminVerificationsResponse = store.listAdminQueue();
     response.json(payload);
   });
 
   app.post(`${ADMIN_VERIFICATIONS_PATH}/:id/decision`, (request, response) => {
+    if (!config.devGmailLoginEnabled) {
+      response.status(404).json({ error: 'Tính năng tài khoản chưa mở.' });
+      return;
+    }
     if (!requireAdmin(request, response)) return;
     if (!allowWrite(`admin:${request.ip ?? 'local'}`)) {
       response.status(429).json({ error: 'Thao tác quá nhanh, vui lòng thử lại sau ít phút.' });

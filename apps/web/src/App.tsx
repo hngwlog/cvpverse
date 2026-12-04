@@ -145,6 +145,7 @@ export function App() {
   const activeClassCohort = account?.classCohort || guestClassCohort;
   const activeShortTag = formatShortClassTag(activeClassCohort);
   const activeBaseName = account?.displayName || guestProfile.displayName || 'Người bạn';
+  const accountEnabled = authConfig.devGmailLoginEnabled;
   const hasEntryIdentity = Boolean(account || guestEntered);
 
   useEffect(() => {
@@ -165,7 +166,7 @@ export function App() {
       ]);
       if (controller.signal.aborted) return;
       setAuthConfig(cfg);
-      if (user) setAccount(user);
+      if (cfg.devGmailLoginEnabled && user) setAccount(user);
     }
     void checkHealth();
     void hydrateAuth();
@@ -319,7 +320,7 @@ export function App() {
         <button aria-current={view === 'settings' ? 'page' : undefined} onClick={() => navigate('settings')}>Cài đặt</button>
       </nav>
       <div className="header-actions">
-        {!account && (
+        {!account && accountEnabled && (
           <button className="button button-small button-outline" onClick={openGmail}>Gmail</button>
         )}
         <button className="button button-small header-cta" onClick={() => hasEntryIdentity ? navigate('play') : openGuest()}>
@@ -352,14 +353,14 @@ export function App() {
             )}
 
             <div className="landing-options">
-              <button type="button" className="landing-option landing-option-primary" onClick={openGmail}>
+              {accountEnabled && <button type="button" className="landing-option landing-option-primary" onClick={openGmail}>
                 <GmailIcon />
                 <span className="option-copy">
                   <strong>Đăng nhập bằng Gmail</strong>
-                  <small>Lưu hồ sơ cá nhân và gửi xác thực huy hiệu CVP qua Messenger.</small>
+                  <small>Chỉ dùng dữ liệu giả để kiểm thử.</small>
                 </span>
                 <span className="option-arrow" aria-hidden="true">→</span>
-              </button>
+              </button>}
 
               <button type="button" className="landing-option" onClick={openGuest}>
                 <GuestIcon />
@@ -456,7 +457,7 @@ export function App() {
       {view === 'profile' && <section className="page-width inner-page narrow">
         <p className="eyebrow">MỘT CHÚT VỀ BẠN</p>
         <h1>Góc <em>của mình.</em></h1>
-        <p className="lead">Quản lý nhân vật, niên khóa, lớp chuyên, đăng nhập Gmail và huy hiệu xác thực qua Messenger.</p>
+        <p className="lead">Quản lý nhân vật, niên khóa và lớp chuyên.</p>
 
         <div className="panel profile-panel">
           <div className="avatar avatar-chibi" aria-hidden="true">
@@ -479,7 +480,7 @@ export function App() {
             ) : (
               <p>
                 {activeClassCohort ? `Khóa / Lớp: ${activeClassCohort} · ` : ''}
-                {guestEntered ? 'Thông tin khách và ngoại hình nhân vật được lưu cục bộ trên thiết bị này.' : 'Chọn vào nhanh với tư cách khách hoặc đăng nhập bằng Gmail.'}
+                {guestEntered ? 'Thông tin khách và ngoại hình nhân vật được lưu cục bộ trên thiết bị này.' : 'Bạn có thể khám phá khuôn viên mà không cần tài khoản.'}
               </p>
             )}
             <div className="profile-actions">
@@ -491,7 +492,7 @@ export function App() {
                 </>
               ) : (
                 <>
-                  <button className="button button-small" onClick={openGmail}>Đăng nhập bằng Gmail →</button>
+                  {accountEnabled && <button className="button button-small" onClick={openGmail}>Đăng nhập bằng Gmail →</button>}
                   <button className="button button-small button-outline" onClick={openGuest}>{guestEntered ? 'Chỉnh thông tin & nhân vật' : 'Thiết lập nhân vật khách'}</button>
                 </>
               )}
@@ -499,13 +500,13 @@ export function App() {
           </div>
         </div>
 
-        <VerificationSection
+        {accountEnabled && <VerificationSection
           account={account}
           authConfig={authConfig}
           onAccountUpdate={setAccount}
           onOpenGmail={openGmail}
           onRefreshSession={refreshSession}
-        />
+        />}
       </section>}
 
       {view === 'settings' && <section className="page-width inner-page narrow"><p className="eyebrow">THEO CÁCH CỦA BẠN</p><h1>Cài <em>đặt.</em></h1><p className="lead">Điều chỉnh trải nghiệm cho thoải mái hơn.</p><div className="panel settings-panel"><h2>Trải nghiệm</h2><label className="setting"><span><strong>Âm thanh</strong><small>Lưu lựa chọn của bạn; âm thanh sẽ có trong phiên bản sau.</small></span><input type="checkbox" role="switch" checked={sound} onChange={e => setSound(e.target.checked)} /></label><label className="setting"><span><strong>Giảm chuyển động</strong><small>Hạn chế chuyển động trong giao diện.</small></span><input type="checkbox" role="switch" checked={reducedMotion} onChange={e => setReducedMotion(e.target.checked)} /></label><p className="setting-note">Các lựa chọn được lưu trên thiết bị này, nếu trình duyệt cho phép.</p></div></section>}

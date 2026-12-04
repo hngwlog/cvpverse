@@ -10,7 +10,7 @@ test('clean landing page supports Gmail login and Messenger verification flow wi
   await expect(page.getByRole('button', { name: /Vào nhanh bằng Chế độ Khách/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /Đăng nhập bằng Gmail/ })).toBeVisible();
   await expect(page.getByText(/Không cần tài khoản/)).toBeVisible();
-  await expect(page.getByText(/xác thực huy hiệu CVP qua Messenger/)).toBeVisible();
+  await expect(page.getByText(/Chỉ dùng dữ liệu giả để kiểm thử/)).toBeVisible();
 
   await page.getByRole('button', { name: /Đăng nhập bằng Gmail/ }).click();
   const dialog = page.getByRole('dialog');

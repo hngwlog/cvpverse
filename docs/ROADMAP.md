@@ -67,3 +67,7 @@ Use configured local services and test fixtures; real external tests require cre
 
 ## Asset gate
 Before M05, provide approved public-campus overview and landmark references with permission; before M07/M08, provide approved uniform/card references with personal details redacted. No official marks or impersonation. If missing, continue only with clearly labeled placeholders and record fidelity as pending; you may defer M05 authenticity sign-off and work on generic engine features. Do not silently mark M05 complete.
+
+## Phạm vi playtest hiện tại
+
+Bản vá giữ bản xem thử ở Chế độ Khách: tài khoản và duyệt huy hiệu mẫu chỉ phục vụ kiểm thử cục bộ; tích hợp xác thực thật vẫn thuộc M09. Bản vá chưa triển khai và không thay đổi trạng thái nghiệm thu các mốc.

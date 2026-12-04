@@ -20,7 +20,7 @@ describe('server configuration', () => {
 
   it('reads optional auth and Messenger verification env variables safely', () => {
     expect(readAuthOptions({})).toEqual({
-      googleClientId: null,
+      devGmailLoginEnabled: false,
       adminReviewToken: null,
       messengerAdminUrl: null,
       dataFile: null,
@@ -33,6 +33,13 @@ describe('server configuration', () => {
       adminReviewToken: 'secret-token',
     });
     expect(() => readAuthOptions({ MESSENGER_ADMIN_URL: 'http://m.me/insecure' })).toThrow('https://');
+  });
+
+  it('requires explicit opt-in and a development or test runtime for fake accounts', () => {
+    expect(readAuthOptions({ NODE_ENV: 'production', CVP_DEV_GMAIL_LOGIN: 'true' }).devGmailLoginEnabled).toBe(false);
+    expect(readAuthOptions({ CVP_DEV_GMAIL_LOGIN: 'true' }).devGmailLoginEnabled).toBe(false);
+    expect(readAuthOptions({ NODE_ENV: 'development' }).devGmailLoginEnabled).toBe(false);
+    expect(readAuthOptions({ NODE_ENV: 'test', CVP_DEV_GMAIL_LOGIN: 'true' }).devGmailLoginEnabled).toBe(true);
   });
 
   it('reads cloud runtime options with strict origin and boolean validation', () => {
