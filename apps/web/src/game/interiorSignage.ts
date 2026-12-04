@@ -4,6 +4,7 @@ import {
   getRoomDefinition,
   resolveActiveRoomHeader,
   resolveCorridorDoor,
+  resolveDormDoor,
   type RoomContext,
   type RoomKind,
 } from './rooms';
@@ -95,6 +96,7 @@ export function createInteriorSignage(
   };
 
   let doorPlaques: Array<{ doorId: string; node: Phaser.GameObjects.Text }> = [];
+  let dormPlaques: Array<{ doorId: string; node: Phaser.GameObjects.Text }> = [];
   let floorBadges: Phaser.GameObjects.Text[] = [];
   let boardTitle: Phaser.GameObjects.Text | null = null;
   let boardSubtitle: Phaser.GameObjects.Text | null = null;
@@ -193,9 +195,65 @@ export function createInteriorSignage(
     addBadge(2.7 * TILE, 6.6 * TILE, '← ĐẠI SẢNH', { bg: '#16314fd8', size: '6.5px' });
     addBadge(2.7 * TILE, 11.4 * TILE, '← TẦNG 2', { bg: '#16314fd8', size: '6.5px' });
   } else if (kind === 'community') {
-    addBadge(6.5 * TILE, 2.35 * TILE, 'QUẦY PHỤC VỤ NHÀ ĂN', { bg: '#16314fd8', size: '7.5px' });
-    addBadge(17.5 * TILE, 4.4 * TILE, 'GÓC CÀ PHÊ & CÂU LẠC BỘ', { bg: '#215342d8', size: '7.5px' });
-    addBadge(12 * TILE, 14.5 * TILE, '↓ RA SÂN TRƯỜNG', { bg: '#1f4d3de6', size: '7.5px' });
+    addBadge(13.5 * TILE, 1.55 * TILE, 'QUẦY PHÁT CƠM · NHÀ ĂN MẶT KÍNH CVP', { bg: '#153250e6', color: '#f6d88b', size: '8px' });
+    addBadge(24 * TILE, 3.6 * TILE, '↑ LÊN KTX C1–C4', { bg: '#1e4b72e6', color: '#fef3c7', size: '7px' });
+    addBadge(14 * TILE, 15.5 * TILE, '↓ RA SÂN TRƯỜNG KTX', { bg: '#1f4d3de6', size: '7.5px' });
+  } else if (kind === 'dorm-corridor') {
+    const dormFloor = initialCtx.dormFloor ?? 1;
+    addBadge(7 * TILE, 28.4 * TILE, 'TOÀ C1 (KTX NỮ · →)', { bg: '#153250e8', color: '#f6d88b', size: '7.5px' });
+    addBadge(21 * TILE, 28.4 * TILE, 'TOÀ C2 (KTX NỮ · ←)', { bg: '#153250e8', color: '#f6d88b', size: '7.5px' });
+    addBadge(39 * TILE, 28.4 * TILE, 'TOÀ C3 (KTX NAM · →)', { bg: '#153250e8', color: '#f6d88b', size: '7.5px' });
+    addBadge(53 * TILE, 28.4 * TILE, 'TOÀ C4 (KTX NAM · ←)', { bg: '#153250e8', color: '#f6d88b', size: '7.5px' });
+    addBadge(30 * TILE, 28.4 * TILE, 'CẦU NỐI KTX NỮ ↔ NAM', { bg: '#20495ee6', color: '#e0f2fe', size: '7px' });
+    addBadge(14 * TILE, 32.3 * TILE, '↓ RA SÂN KTX', { bg: '#1f4d3de6', size: '7.5px' });
+    addBadge(45 * TILE, 32.3 * TILE, '↓ NHÀ ĂN MẶT KÍNH (TẦNG 1)', { bg: '#1e4b72e6', color: '#fef3c7', size: '7.5px' });
+
+    const roomYs = [26, 22, 18, 14, 10, 6];
+    const bldgConfigs: ReadonlyArray<{ bldg: number; px: number; stairX: number }> = [
+      { bldg: 1, px: 5.45, stairX: 7 },
+      { bldg: 2, px: 22.55, stairX: 21 },
+      { bldg: 3, px: 37.45, stairX: 39 },
+      { bldg: 4, px: 54.55, stairX: 53 },
+    ];
+    for (const cfg of bldgConfigs) {
+      floorBadges.push(
+        addBadge(cfg.stairX * TILE, 1.55 * TILE, `🪜 C${cfg.bldg} · TẦNG ${dormFloor}`, {
+          bg: '#1f4e5fe8',
+          color: '#fef3c7',
+          size: '7px',
+        }),
+      );
+      roomYs.forEach((dy, idx) => {
+        const doorId = `door-c${cfg.bldg}-r${idx + 1}`;
+        const resolved = resolveDormDoor(doorId, dormFloor);
+        const node = addBadge(cfg.px * TILE, (dy - 1.35) * TILE, resolved?.code ?? doorId, {
+          bg: cfg.bldg <= 2 ? '#1e3e66e8' : '#1b4764e8',
+          color: '#ffffff',
+          size: '7px',
+        });
+        dormPlaques.push({ doorId, node });
+      });
+    }
+  } else if (kind === 'dorm-room') {
+    const header = resolveActiveRoomHeader(getRoomDefinition(mapId), initialCtx, 'era-2025-2026');
+    boardTitle = addBadge(10 * TILE, 3.65 * TILE, header.title.toUpperCase(), {
+      bg: '#153250e6',
+      color: '#f6d88b',
+      size: '7.5px',
+    });
+    addBadge(10 * TILE, 12.6 * TILE, '↓ RA HÀNH LANG KTX', { bg: '#16314fd8', size: '7px' });
+  } else if (kind === 'sports-hall') {
+    addBadge(11.5 * TILE, 1.45 * TILE, 'KHÁN ĐÀI BẮC (NHÌN XUỐNG SÂN)', { bg: '#153250e6', color: '#f6d88b', size: '7.5px' });
+    addBadge(18 * TILE, 21.5 * TILE, 'KHÁN ĐÀI NAM (NHÌN XUỐNG SÂN)', { bg: '#153250d8', color: '#e0f2fe', size: '7px' });
+    addBadge(16.5 * TILE, 6.45 * TILE, 'SÂN BÓNG RỔ · BÓNG CHUYỀN · CẦU LÔNG', { bg: '#144c3de0', color: '#fef3c7', size: '7.5px' });
+    addBadge(32 * TILE, 7.5 * TILE, 'SÂN KHẤU NHỎ', { bg: '#7d1e24e6', color: '#fde68a', size: '7.5px' });
+    addBadge(5 * TILE, 1.55 * TILE, '↓ XUỐNG BỂ BƠI', { bg: '#145a7ae8', color: '#e0f2fe', size: '7.5px' });
+    addBadge(2.6 * TILE, 10.6 * TILE, '← RA SÂN', { bg: '#1f4d3de0', size: '7px' });
+  } else if (kind === 'pool') {
+    addBadge(17 * TILE, 1.45 * TILE, 'BỂ BƠI TRONG NHÀ CVP · 5 LÀN TIÊU CHUẨN', { bg: '#124a6ce8', color: '#f6d88b', size: '8px' });
+    addBadge(18.5 * TILE, 16.45 * TILE, 'KHÁN ĐÀI BỂ BƠI', { bg: '#153250e0', color: '#e0f2fe', size: '7.5px' });
+    addBadge(5 * TILE, 17.35 * TILE, '↑ LÊN NHÀ ĐA NĂNG', { bg: '#1f4e5fe8', color: '#fef3c7', size: '7.5px' });
+    addBadge(2.6 * TILE, 1.55 * TILE, '← RA SÂN', { bg: '#1f4d3de0', size: '7px' });
   }
 
   return {
@@ -209,10 +267,22 @@ export function createInteriorSignage(
         for (const badge of floorBadges) {
           badge.setText(fText);
         }
+      } else if (kind === 'dorm-corridor') {
+        const dormFloor = ctx.dormFloor ?? 1;
+        for (const item of dormPlaques) {
+          const resolved = resolveDormDoor(item.doorId, dormFloor);
+          if (resolved) item.node.setText(resolved.code);
+        }
+        floorBadges.forEach((badge, idx) => {
+          badge.setText(`🪜 C${idx + 1} · TẦNG ${dormFloor}`);
+        });
       } else if (kind === 'classroom' || kind === 'science-lab' || kind === 'computer-lab') {
         const header = resolveActiveRoomHeader(getRoomDefinition(mapId), ctx, 'era-2025-2026');
         boardTitle?.setText(header.title.toUpperCase());
         boardSubtitle?.setText(header.subtitle);
+      } else if (kind === 'dorm-room') {
+        const header = resolveActiveRoomHeader(getRoomDefinition(mapId), ctx, 'era-2025-2026');
+        boardTitle?.setText(header.title.toUpperCase());
       }
     },
     destroy() {
@@ -221,6 +291,7 @@ export function createInteriorSignage(
       }
       created.length = 0;
       doorPlaques = [];
+      dormPlaques = [];
       floorBadges = [];
       boardTitle = null;
       boardSubtitle = null;

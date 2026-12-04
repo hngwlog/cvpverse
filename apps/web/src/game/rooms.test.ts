@@ -9,16 +9,18 @@ import {
   findNearestInteraction,
   floorLabel,
   floorToGrade,
+  formatDormRoomCode,
   getClassroomInfo,
   getRoomDefinition,
   isStairPortal,
   resolveActiveRoomHeader,
   resolveCorridorDoor,
+  resolveDormDoor,
   resolvePortalTransition,
 } from './rooms';
 
-describe('M06 real CVP room registry, floor-aware doors, labs, IT bridge, and seating', () => {
-  it('registers exterior and all eight interior spaces with clear non-endorsement labels and no elevator', () => {
+describe('M06 real CVP room registry, floor-aware doors, dorms C1-C4, sports hall, pool, and seating', () => {
+  it('registers exterior and all twelve interior spaces with clear non-endorsement labels and no elevator', () => {
     expect(Object.keys(ROOM_REGISTRY)).toEqual([
       'campus-cvp',
       'room-lobby',
@@ -29,10 +31,17 @@ describe('M06 real CVP room registry, floor-aware doors, labs, IT bridge, and se
       'room-lounge',
       'room-library',
       'room-community',
+      'room-dorm-corridor',
+      'room-dorm-room',
+      'room-sports-hall',
+      'room-pool',
     ]);
     expect(getRoomDefinition('room-lobby').genericLabel).toContain('Không có thang máy');
     expect(getRoomDefinition('room-science-lab').genericLabel).toContain('không của lớp nào');
     expect(getRoomDefinition('room-classroom').genericLabel).toContain('Không hiển thị danh sách học sinh');
+    expect(getRoomDefinition('room-dorm-room').genericLabel).toContain('Không hiển thị thông tin cá nhân');
+    expect(getRoomDefinition('room-sports-hall').genericLabel).toContain('khán đài');
+    expect(getRoomDefinition('room-pool').genericLabel).toContain('Bể bơi');
     expect(getRoomDefinition('unknown-room').kind).toBe('exterior');
   });
 
@@ -78,7 +87,19 @@ describe('M06 real CVP room registry, floor-aware doors, labs, IT bridge, and se
     expect(isStairPortal('corridor-stairs-center')).toBe(true);
     expect(isStairPortal('corridor-spiral-12')).toBe(true);
     expect(isStairPortal('corridor-spiral-34')).toBe(true);
+    expect(isStairPortal('dorm-stairs-c1')).toBe(true);
     expect(isStairPortal('lobby-elevator')).toBe(false);
+
+    // Dorm C1 -> C4, 4 floors, 6 rooms/floor (e.g., C1.1.3, C4.4.6)
+    expect(formatDormRoomCode(1, 1, 3)).toBe('C1.1.3');
+    expect(formatDormRoomCode(4, 4, 6)).toBe('C4.4.6');
+    expect(resolveDormDoor('door-c1-r3', 1)).toEqual(
+      expect.objectContaining({ code: 'C1.1.3', zoneLabel: 'KTX Nữ', returnSpawn: 'return-door-c1-r3' }),
+    );
+    expect(resolveDormDoor('door-c4-r6', 4)).toEqual(
+      expect.objectContaining({ code: 'C4.4.6', zoneLabel: 'KTX Nam', returnSpawn: 'return-door-c4-r6' }),
+    );
+    expect(resolveDormDoor('door-c5-r1', 1)).toBeNull();
 
     expect(CLASSROOM_ERAS.length).toBeGreaterThanOrEqual(3);
     const header = resolveActiveRoomHeader(getRoomDefinition('room-classroom'), { floor: 3, slot: 15, doorId: 'door-a15' }, 'era-k26-k28');
@@ -106,6 +127,20 @@ describe('M06 real CVP room registry, floor-aware doors, labs, IT bridge, and se
       );
       expect(ret.ok).toBe(true);
     }
+
+    // All 24 dorm room return spawns exist in room-dorm-corridor (C1..C4 x r1..r6)
+    for (let b = 1; b <= 4; b++) {
+      for (let r = 1; r <= 6; r++) {
+        const ret = resolvePortalTransition(
+          { destinationMap: 'room-dorm-corridor', destinationSpawn: `return-door-c${b}-r${r}` },
+          mapIds,
+          destinations,
+        );
+        expect(ret.ok).toBe(true);
+      }
+    }
+    expect(resolvePortalTransition({ destinationMap: 'room-sports-hall', destinationSpawn: 'from-pool' }, mapIds, destinations).ok).toBe(true);
+    expect(resolvePortalTransition({ destinationMap: 'room-pool', destinationSpawn: 'from-sports' }, mapIds, destinations).ok).toBe(true);
 
     expect(resolvePortalTransition(null, mapIds, destinations)).toEqual(
       expect.objectContaining({ ok: false, reason: 'missing-portal' }),

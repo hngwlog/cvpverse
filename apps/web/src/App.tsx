@@ -433,7 +433,10 @@ export function App() {
                   <button type="button" className="setup-pill" onClick={() => { gameViewportRef.current?.enterRoom('room-classroom', 'from-corridor', { floor: 1, slot: 1, doorId: 'door-a1' }); setGamePanel(null); }}>Phòng học 12A1</button>
                   <button type="button" className="setup-pill" onClick={() => { gameViewportRef.current?.enterRoom('room-computer-lab', 'from-corridor', { floor: 2, doorId: 'door-bridge-it' }); setGamePanel(null); }}>Phòng Tin học (Nối 3–4)</button>
                   <button type="button" className="setup-pill" onClick={() => { gameViewportRef.current?.enterRoom('room-library', 'from-lobby', { floor: 2 }); setGamePanel(null); }}>Thư viện Cầu nối</button>
-                  <button type="button" className="setup-pill" onClick={() => { gameViewportRef.current?.enterRoom('room-community', 'from-campus'); setGamePanel(null); }}>Nhà ăn kính &amp; Cộng đồng</button>
+                  <button type="button" className="setup-pill" onClick={() => { gameViewportRef.current?.enterRoom('room-dorm-corridor', 'bldg-c1', { dormFloor: 1 }); setGamePanel(null); }}>Ký túc xá C1–C4</button>
+                  <button type="button" className="setup-pill" onClick={() => { gameViewportRef.current?.enterRoom('room-community', 'from-campus'); setGamePanel(null); }}>Nhà ăn mặt kính</button>
+                  <button type="button" className="setup-pill" onClick={() => { gameViewportRef.current?.enterRoom('room-sports-hall', 'from-campus'); setGamePanel(null); }}>Nhà đa năng</button>
+                  <button type="button" className="setup-pill" onClick={() => { gameViewportRef.current?.enterRoom('room-pool', 'from-campus'); setGamePanel(null); }}>Bể bơi trong nhà</button>
                   {activeRoom.kind !== 'exterior' && (
                     <button type="button" className="setup-pill active" onClick={() => { gameViewportRef.current?.enterRoom('campus-cvp', activeRoom.defaultExitSpawn ?? 'default'); setGamePanel(null); }}>Ra sân trường</button>
                   )}

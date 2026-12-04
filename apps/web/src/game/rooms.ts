@@ -10,9 +10,16 @@ export type RoomKind =
   | 'science-lab'
   | 'lounge'
   | 'library'
-  | 'community';
+  | 'community'
+  | 'dorm-corridor'
+  | 'dorm-room'
+  | 'sports-hall'
+  | 'pool';
 
 export type FloorNumber = 1 | 2 | 3;
+export type DormFloorNumber = 1 | 2 | 3 | 4;
+export type DormBuildingNumber = 1 | 2 | 3 | 4;
+export type DormRoomSlot = 1 | 2 | 3 | 4 | 5 | 6;
 export type GradeNumber = 10 | 11 | 12;
 export type WingNumber = 1 | 2 | 3 | 4;
 export type ClassSlotNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15;
@@ -21,6 +28,7 @@ export interface RoomContext {
   floor: FloorNumber;
   slot: ClassSlotNumber;
   doorId?: string;
+  dormFloor?: DormFloorNumber;
 }
 
 export interface RoomDefinition {
@@ -248,12 +256,52 @@ export const ROOM_REGISTRY: Readonly<Record<string, RoomDefinition>> = {
   'room-community': {
     id: 'room-community',
     mapId: 'room-community',
-    title: 'Nhà ăn kính & Không gian Cộng đồng',
-    shortTitle: 'Nhà ăn & Cộng đồng',
+    title: 'Nhà ăn mặt kính · KTX Nam (Tầng 1)',
+    shortTitle: 'Nhà ăn mặt kính',
     kind: 'community',
-    genericLabel: 'Không gian sinh hoạt chung mô phỏng · KTX Nam tầng 1',
+    genericLabel: 'Nhà ăn mặt kính mô phỏng theo ảnh bàn giao · Dưới KTX C3–C4',
     backgroundColor: '#233b4d',
     defaultExitSpawn: 'return-community',
+  },
+  'room-dorm-corridor': {
+    id: 'room-dorm-corridor',
+    mapId: 'room-dorm-corridor',
+    title: 'Ký túc xá CVP · Toà C1–C4',
+    shortTitle: 'Ký túc xá C1–C4',
+    kind: 'dorm-corridor',
+    genericLabel: 'Ký túc xá C1–C4 (4 tầng × 6 phòng/tầng, mã C<toà>.<tầng>.<phòng>) · Mô phỏng công cộng',
+    backgroundColor: '#2c4c34',
+    defaultExitSpawn: 'return-dorm',
+  },
+  'room-dorm-room': {
+    id: 'room-dorm-room',
+    mapId: 'room-dorm-room',
+    title: 'Phòng Ký túc xá mẫu',
+    shortTitle: 'Phòng KTX',
+    kind: 'dorm-room',
+    genericLabel: 'Phòng Ký túc xá mẫu mô phỏng theo ảnh bàn giao · Không hiển thị thông tin cá nhân',
+    backgroundColor: '#1b2b3a',
+    defaultExitSpawn: 'return-dorm',
+  },
+  'room-sports-hall': {
+    id: 'room-sports-hall',
+    mapId: 'room-sports-hall',
+    title: 'Nhà thể thao đa năng CVP',
+    shortTitle: 'Nhà đa năng',
+    kind: 'sports-hall',
+    genericLabel: 'Nhà đa năng mô phỏng · Sân bóng rổ, bóng chuyền, cầu lông, khán đài & sân khấu nhỏ',
+    backgroundColor: '#1b2b3a',
+    defaultExitSpawn: 'return-sports',
+  },
+  'room-pool': {
+    id: 'room-pool',
+    mapId: 'room-pool',
+    title: 'Bể bơi trong nhà · 5 làn tiêu chuẩn',
+    shortTitle: 'Bể bơi trong nhà',
+    kind: 'pool',
+    genericLabel: 'Bể bơi trong nhà cốt thấp phía Bắc Nhà đa năng · Mô phỏng theo ảnh bàn giao',
+    backgroundColor: '#1b2b3a',
+    defaultExitSpawn: 'return-pool',
   },
 };
 
@@ -417,12 +465,56 @@ export function resolveCorridorDoor(doorId: string, floor: FloorNumber): Resolve
   return null;
 }
 
+export interface ResolvedDormDoor {
+  doorId: string;
+  building: DormBuildingNumber;
+  dormFloor: DormFloorNumber;
+  roomNumber: DormRoomSlot;
+  code: string;
+  zoneLabel: string;
+  actionLabel: string;
+  roomTitle: string;
+  roomSubtitle: string;
+  returnSpawn: string;
+}
+
+/** Formats real CVP dorm room code: C<building>.<floor>.<room>, e.g., C1.1.3. */
+export function formatDormRoomCode(
+  building: DormBuildingNumber,
+  dormFloor: DormFloorNumber,
+  roomNumber: DormRoomSlot,
+): string {
+  return `C${building}.${dormFloor}.${roomNumber}`;
+}
+
+export function resolveDormDoor(doorId: string, dormFloor: DormFloorNumber = 1): ResolvedDormDoor | null {
+  const match = /^door-c([1-4])-r([1-6])$/.exec(doorId);
+  if (!match) return null;
+  const building = Number(match[1]) as DormBuildingNumber;
+  const roomNumber = Number(match[2]) as DormRoomSlot;
+  const code = formatDormRoomCode(building, dormFloor, roomNumber);
+  const zoneLabel = building <= 2 ? 'KTX Nữ' : 'KTX Nam';
+  return {
+    doorId,
+    building,
+    dormFloor,
+    roomNumber,
+    code,
+    zoneLabel,
+    actionLabel: `Vào phòng ${code} (${zoneLabel})`,
+    roomTitle: `Phòng KTX ${code} · Toà C${building} (${zoneLabel})`,
+    roomSubtitle: `Tầng ${dormFloor} · Phòng ${roomNumber} (mẫu nội trú CVP)`,
+    returnSpawn: `return-${doorId}`,
+  };
+}
+
 export function isStairPortal(portalName: string): boolean {
   return (
     portalName === 'lobby-stairs-west' ||
     portalName === 'lobby-stairs-east' ||
     portalName.startsWith('corridor-stairs-') ||
-    portalName.startsWith('corridor-spiral-')
+    portalName.startsWith('corridor-spiral-') ||
+    portalName.startsWith('dorm-stairs-')
   );
 }
 
@@ -469,23 +561,39 @@ export function extractSeats(objects: ReadonlyArray<MapObject> | undefined): Sea
     .map(obj => ({ name: obj.name, x: obj.x, y: obj.y }));
 }
 
-export function portalActionLabel(portal: PortalMetadata, floor: FloorNumber = 1): string {
+export function portalActionLabel(
+  portal: PortalMetadata,
+  floor: FloorNumber = 1,
+  dormFloor: DormFloorNumber = 1,
+): string {
   if (portal.name === 'portal-lobby') return 'Vào Đại sảnh chính';
   if (portal.name === 'portal-corridor') return 'Vào Khu 4 Dãy phòng học';
   if (portal.name === 'portal-lab') return 'Vào Khu Phòng Thí nghiệm (Trái)';
-  if (portal.name === 'portal-community') return 'Vào Nhà ăn kính & Cộng đồng';
+  if (portal.name === 'portal-community') return 'Vào Nhà ăn mặt kính (KTX Nam)';
+  if (portal.name === 'portal-dorm') return 'Vào Ký túc xá C1–C4';
+  if (portal.name === 'portal-sports') return 'Vào Nhà thể thao đa năng';
+  if (portal.name === 'portal-pool') return 'Vào Bể bơi trong nhà (5 làn)';
   if (portal.name === 'lobby-to-library') return 'Đi cầu nối sang Thư viện';
   if (portal.name === 'to-corridor-west') return 'Sang Khu Phòng Thí nghiệm (Trái)';
   if (portal.name === 'to-corridor-east') return 'Sang 4 Dãy phòng học (Tầng 1 · Khối 12)';
   if (portal.name.startsWith('corridor-spiral-')) return 'Đi cầu thang xoắn · Chọn tầng';
+  if (portal.name.startsWith('dorm-stairs-')) return 'Cầu thang Ký túc xá · Chọn tầng (T1–T4)';
   if (isStairPortal(portal.name)) return 'Đi cầu thang bộ · Chọn tầng';
+
+  const resolvedDorm = resolveDormDoor(portal.name, dormFloor);
+  if (resolvedDorm) return resolvedDorm.actionLabel;
 
   const resolvedDoor = resolveCorridorDoor(portal.name, floor);
   if (resolvedDoor) return resolvedDoor.actionLabel;
 
+  if (portal.name === 'dorm-to-dining') return 'Xuống Nhà ăn mặt kính (Tầng 1)';
+  if (portal.name === 'dining-to-dorm') return 'Lên Ký túc xá C1–C4';
+  if (portal.name === 'exit-dorm-corridor') return `Ra Hành lang KTX (Tầng ${dormFloor})`;
+  if (portal.name === 'sports-to-pool') return 'Xuống Bể bơi trong nhà (Khu dưới)';
+  if (portal.name === 'pool-to-sports') return 'Lên Nhà thể thao đa năng (Khu trên)';
   if (portal.name === 'corridor-to-lobby') return 'Về Đại sảnh chính';
   if (portal.name === 'corridor-to-library') return 'Sang Thư viện Cầu nối (Tầng 2)';
-  if (portal.name === 'corridor-to-campus' || portal.destinationMap === 'campus-cvp') return 'Ra sân trường';
+  if (portal.name === 'corridor-to-campus' || portal.name === 'dorm-to-campus' || portal.destinationMap === 'campus-cvp') return 'Ra sân trường';
   if (portal.name === 'exit-corridor-front' || portal.name === 'exit-corridor-rear') {
     return `Ra Hành lang (${floorLabel(floor)})`;
   }
@@ -539,6 +647,7 @@ export function findNearestInteraction(
   floor: FloorNumber = 1,
   portalPadding = 22,
   seatRadius = 30,
+  dormFloor: DormFloorNumber = 1,
 ): InteractionPrompt | null {
   let nearestPortal: { portal: PortalMetadata; distSq: number } | null = null;
   for (const portal of portals) {
@@ -559,7 +668,7 @@ export function findNearestInteraction(
     return {
       kind: 'portal',
       id: nearestPortal.portal.name,
-      actionLabel: portalActionLabel(nearestPortal.portal, floor),
+      actionLabel: portalActionLabel(nearestPortal.portal, floor, dormFloor),
       destinationMap: nearestPortal.portal.destinationMap,
       destinationSpawn: nearestPortal.portal.destinationSpawn,
       isStairs: isStairPortal(nearestPortal.portal.name),
@@ -624,6 +733,22 @@ export function resolveActiveRoomHeader(
       title: `Phòng Thí nghiệm · Tầng ${ctx.floor}`,
       subtitle: 'Khu Phòng Thí nghiệm phía Tây (không của lớp nào)',
       returnSpawn: 'return-door-lab-ly1',
+    };
+  }
+  if (room.kind === 'dorm-room') {
+    const dormFloor = ctx.dormFloor ?? 1;
+    const resolved = ctx.doorId ? resolveDormDoor(ctx.doorId, dormFloor) : null;
+    if (resolved) {
+      return {
+        title: resolved.roomTitle,
+        subtitle: resolved.roomSubtitle,
+        returnSpawn: resolved.returnSpawn,
+      };
+    }
+    return {
+      title: `Phòng KTX C1.${dormFloor}.1 · Toà C1 (KTX Nữ)`,
+      subtitle: `Tầng ${dormFloor} · Phòng 1 (mẫu nội trú CVP)`,
+      returnSpawn: 'return-door-c1-r1',
     };
   }
   if (room.kind === 'lounge') {

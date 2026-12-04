@@ -10,6 +10,7 @@ import {
   getRoomDefinition,
   resolveActiveRoomHeader,
   type ClassSlotNumber,
+  type DormFloorNumber,
   type FloorNumber,
   type RoomContext,
   type RoomDefinition,
@@ -203,13 +204,16 @@ export function GameViewport({
     room.kind === 'science-lab' ||
     room.kind === 'lounge';
   const grade = floorToGrade(roomCtx.floor);
+  const dormFloor: DormFloorNumber = roomCtx.dormFloor ?? 1;
   const activeHeader = resolveActiveRoomHeader(room, roomCtx, classroomEraId);
   const roomHeading =
     room.kind === 'corridor'
       ? `Nhà học & Lab · ${floorLabel(roomCtx.floor)} (${grade}A1–${grade}A15)`
-      : isCorridorSubRoom
-        ? activeHeader.title
-        : room.title;
+      : room.kind === 'dorm-corridor'
+        ? `Ký túc xá C1–C4 · Tầng ${dormFloor} (C1.${dormFloor}.1–C4.${dormFloor}.6)`
+        : room.kind === 'dorm-room' || isCorridorSubRoom
+          ? activeHeader.title
+          : room.title;
   const isRegularClass = room.kind === 'classroom' && (!roomCtx.doorId || roomCtx.doorId.startsWith('door-a'));
 
   return <div className="game-frame">
@@ -233,6 +237,42 @@ export function GameViewport({
                 onClick={() => gameRef.current?.enterRoom('room-corridor', activeHeader.returnSpawn, { floor: roomCtx.floor, slot: roomCtx.slot, doorId: undefined })}
               >
                 Hành lang
+              </button>
+            )}
+            {room.kind === 'dorm-room' && (
+              <button
+                type="button"
+                className="room-nav-btn"
+                onClick={() => gameRef.current?.enterRoom('room-dorm-corridor', activeHeader.returnSpawn, { dormFloor, doorId: undefined })}
+              >
+                Hành lang KTX
+              </button>
+            )}
+            {room.kind === 'community' && (
+              <button
+                type="button"
+                className="room-nav-btn"
+                onClick={() => gameRef.current?.enterRoom('room-dorm-corridor', 'from-dining', { dormFloor: 1 })}
+              >
+                Lên KTX
+              </button>
+            )}
+            {room.kind === 'sports-hall' && (
+              <button
+                type="button"
+                className="room-nav-btn"
+                onClick={() => gameRef.current?.enterRoom('room-pool', 'from-sports')}
+              >
+                Xuống Bể bơi
+              </button>
+            )}
+            {room.kind === 'pool' && (
+              <button
+                type="button"
+                className="room-nav-btn"
+                onClick={() => gameRef.current?.enterRoom('room-sports-hall', 'from-pool')}
+              >
+                Lên Nhà đa năng
               </button>
             )}
             {room.kind === 'library' && (
@@ -318,6 +358,40 @@ export function GameViewport({
               </button>
             </div>
           )}
+          {room.kind === 'dorm-corridor' && (
+            <div className="classroom-switcher" role="group" aria-label="Chọn tầng và toà Ký túc xá">
+              {([1, 2, 3, 4] as ReadonlyArray<DormFloorNumber>).map(fNum => (
+                <button
+                  key={fNum}
+                  type="button"
+                  className={`floor-chip ${dormFloor === fNum ? 'active' : ''}`}
+                  aria-pressed={dormFloor === fNum}
+                  onClick={() => gameRef.current?.setDormFloor(fNum)}
+                >
+                  Tầng {fNum}
+                </button>
+              ))}
+              <span className="switcher-sep" aria-hidden="true">|</span>
+              {([1, 2, 3, 4] as const).map(bNum => (
+                <button
+                  key={bNum}
+                  type="button"
+                  className="floor-chip"
+                  onClick={() => gameRef.current?.enterRoom('room-dorm-corridor', `bldg-c${bNum}`, { dormFloor })}
+                >
+                  Toà C{bNum}
+                </button>
+              ))}
+              <span className="switcher-sep" aria-hidden="true">|</span>
+              <button
+                type="button"
+                className="floor-chip"
+                onClick={() => gameRef.current?.enterRoom('room-community', 'from-dorm')}
+              >
+                Nhà ăn
+              </button>
+            </div>
+          )}
           {isRegularClass && (
             <div className="classroom-switcher" aria-label="Chọn khối, lớp và niên khóa">
               {([1, 2, 3] as ReadonlyArray<FloorNumber>).map(floorNum => (
@@ -386,9 +460,43 @@ export function GameViewport({
           onClick={e => e.stopPropagation()}
         >
           <button className="close" type="button" onClick={() => setStairsOpen(false)} aria-label="Đóng">×</button>
-          <p className="stair-eyebrow">CẦU THANG BỘ CVP</p>
+          <p className="stair-eyebrow">{room.kind === 'dorm-corridor' ? 'CẦU THANG KÝ TÚC XÁ C1–C4' : 'CẦU THANG BỘ CVP'}</p>
           <h2 id="stair-modal-title">Chọn tầng hoặc không gian muốn đến</h2>
-          <p className="stair-sub">Vị trí hiện tại: <strong>{room.kind === 'corridor' ? floorLabel(roomCtx.floor) : room.title}</strong></p>
+          <p className="stair-sub">Vị trí hiện tại: <strong>{room.kind === 'dorm-corridor' ? `KTX C1–C4 · Tầng ${dormFloor}` : room.kind === 'corridor' ? floorLabel(roomCtx.floor) : room.title}</strong></p>
+          {room.kind === 'dorm-corridor' ? (
+            <div className="stair-cards">
+              {([4, 3, 2, 1] as ReadonlyArray<DormFloorNumber>).map(fNum => (
+                <button
+                  key={fNum}
+                  type="button"
+                  className={`stair-card ${dormFloor === fNum ? 'current' : ''}`}
+                  onClick={() => {
+                    setStairsOpen(false);
+                    gameRef.current?.setDormFloor(fNum);
+                  }}
+                >
+                  <strong>KTX · Tầng {fNum}</strong>
+                  <small>Toà C1–C4 · Phòng C1.{fNum}.1 → C4.{fNum}.6</small>
+                </button>
+              ))}
+              <button
+                type="button"
+                className="stair-card"
+                onClick={() => pickStairDestination('room-community', 'from-dorm')}
+              >
+                <strong>Nhà ăn mặt kính · Tầng 1</strong>
+                <small>Khu bàn ghế inox dưới KTX C3–C4</small>
+              </button>
+              <button
+                type="button"
+                className="stair-card stair-card-out"
+                onClick={() => pickStairDestination('campus-cvp', 'return-dorm')}
+              >
+                <strong>Ra sân Ký túc xá ↗</strong>
+                <small>Quay về khuôn viên ngoài trời</small>
+              </button>
+            </div>
+          ) : (
           <div className="stair-cards">
             <button
               type="button"
@@ -447,6 +555,7 @@ export function GameViewport({
               <small>Quay về khuôn viên ngoài trời</small>
             </button>
           </div>
+          )}
         </div>
       </div>
     )}

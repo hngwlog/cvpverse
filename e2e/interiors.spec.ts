@@ -59,10 +59,21 @@ test('M06 rooms and transitions: stairs-only lobby, West labs, 4 East wings (A1-
   await page.keyboard.press('e');
   await expect(page.locator('.room-banner')).toContainText('Tầng 3 · Khối 10 (10A1–10A15)');
 
-  // 6. Enter Community Glass Dining Hall and return to campus
+  // 6. Enter Dormitory C1-C4, switch floors T1 -> T3, jump to C4, and visit Glass Dining Hall
   await page.getByRole('button', { name: 'Hướng dẫn' }).click();
-  await page.getByRole('button', { name: 'Nhà ăn kính & Cộng đồng' }).click();
-  await expect(page.locator('.room-banner')).toContainText('Nhà ăn kính & Không gian Cộng đồng');
+  await page.getByRole('button', { name: 'Ký túc xá C1–C4' }).click();
+  await expect(page.locator('.room-banner')).toContainText('Ký túc xá C1–C4 · Tầng 1 (C1.1.1–C4.1.6)');
+  await page.getByRole('button', { name: 'Tầng 3', exact: true }).click();
+  await expect(page.locator('.room-banner')).toContainText('Ký túc xá C1–C4 · Tầng 3 (C1.3.1–C4.3.6)');
+  await page.getByRole('button', { name: 'Nhà ăn', exact: true }).click();
+  await expect(page.locator('.room-banner')).toContainText('Nhà ăn mặt kính');
+
+  // 7. Enter Sports Hall -> go down to Indoor 5-Lane Swimming Pool -> return to campus
+  await page.getByRole('button', { name: 'Hướng dẫn' }).click();
+  await page.getByRole('button', { name: 'Nhà đa năng' }).click();
+  await expect(page.locator('.room-banner')).toContainText('Nhà thể thao đa năng CVP');
+  await page.getByRole('button', { name: 'Xuống Bể bơi', exact: true }).click();
+  await expect(page.locator('.room-banner')).toContainText('Bể bơi trong nhà · 5 làn tiêu chuẩn');
   await page.locator('.room-exit-btn').click();
   await expect(page.locator('.room-banner')).toHaveCount(0);
   await expect(canvas).toHaveCount(1);

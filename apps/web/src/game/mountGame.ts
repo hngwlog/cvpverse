@@ -13,8 +13,10 @@ import {
   getRoomDefinition,
   isStairPortal,
   resolveCorridorDoor,
+  resolveDormDoor,
   resolvePortalTransition,
   type ClassSlotNumber,
+  type DormFloorNumber,
   type FloorNumber,
   type InteractionPrompt,
   type PortalMetadata,
@@ -49,6 +51,7 @@ export type GameHandle = {
   triggerInteract: () => void;
   enterRoom: (targetMapId: string, targetSpawnName?: string, nextContext?: Partial<RoomContext>) => boolean;
   setFloor: (floor: FloorNumber) => void;
+  setDormFloor: (dormFloor: DormFloorNumber) => void;
   setClassSlot: (slot: ClassSlotNumber) => void;
   destroy: () => void;
 };
@@ -91,6 +94,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
       triggerInteract() {},
       enterRoom() { return false; },
       setFloor() {},
+      setDormFloor() {},
       setClassSlot() {},
       destroy() { destroyed = true; },
     };
@@ -98,6 +102,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
 
   let currentRoom: RoomDefinition = getRoomDefinition(currentMapId);
   let currentFloor: FloorNumber = 1;
+  let currentDormFloor: DormFloorNumber = 1;
   let currentSlot: ClassSlotNumber = 1;
   let currentDoorId: string | undefined;
   let activeInteraction: ActiveInteraction | null = null;
@@ -145,9 +150,15 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
       return false;
     }
     if (nextContext?.floor) currentFloor = nextContext.floor;
+    if (nextContext?.dormFloor) currentDormFloor = nextContext.dormFloor;
     if (nextContext?.slot) currentSlot = nextContext.slot;
     if (nextContext && 'doorId' in nextContext) currentDoorId = nextContext.doorId;
-    else if (resolution.destinationMap === 'room-corridor' || resolution.destinationMap === 'campus-cvp' || resolution.destinationMap === 'room-lobby') {
+    else if (
+      resolution.destinationMap === 'room-corridor' ||
+      resolution.destinationMap === 'room-dorm-corridor' ||
+      resolution.destinationMap === 'campus-cvp' ||
+      resolution.destinationMap === 'room-lobby'
+    ) {
       currentDoorId = undefined;
     }
     if (resolution.destinationMap === 'room-library') currentFloor = 2;
@@ -163,7 +174,12 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     emitInteraction(null);
     clearInput();
     callbacks.onLandmark?.(null);
-    callbacks.onRoomChange?.(currentRoom, { floor: currentFloor, slot: currentSlot, doorId: currentDoorId });
+    callbacks.onRoomChange?.(currentRoom, {
+      floor: currentFloor,
+      slot: currentSlot,
+      doorId: currentDoorId,
+      dormFloor: currentDormFloor,
+    });
     sceneHandle?.reloadMap(nextMap, currentSpawnName);
     return true;
   }
@@ -172,7 +188,26 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     if (destroyed || failed) return;
     currentFloor = floor;
     callbacks.onNotice?.(null);
-    callbacks.onRoomChange?.(currentRoom, { floor: currentFloor, slot: currentSlot, doorId: currentDoorId });
+    callbacks.onRoomChange?.(currentRoom, {
+      floor: currentFloor,
+      slot: currentSlot,
+      doorId: currentDoorId,
+      dormFloor: currentDormFloor,
+    });
+    sceneHandle?.refreshSignage();
+    sceneHandle?.refreshInteraction();
+  }
+
+  function setDormFloor(dormFloor: DormFloorNumber) {
+    if (destroyed || failed) return;
+    currentDormFloor = dormFloor;
+    callbacks.onNotice?.(null);
+    callbacks.onRoomChange?.(currentRoom, {
+      floor: currentFloor,
+      slot: currentSlot,
+      doorId: currentDoorId,
+      dormFloor: currentDormFloor,
+    });
     sceneHandle?.refreshSignage();
     sceneHandle?.refreshInteraction();
   }
@@ -182,7 +217,12 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     currentSlot = slot;
     currentDoorId = `door-a${slot}`;
     callbacks.onNotice?.(null);
-    callbacks.onRoomChange?.(currentRoom, { floor: currentFloor, slot: currentSlot, doorId: currentDoorId });
+    callbacks.onRoomChange?.(currentRoom, {
+      floor: currentFloor,
+      slot: currentSlot,
+      doorId: currentDoorId,
+      dormFloor: currentDormFloor,
+    });
     sceneHandle?.refreshSignage();
     sceneHandle?.refreshInteraction();
   }
@@ -203,11 +243,34 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
       if (isStairPortal(pid)) {
         if (callbacks.onStairsOpen) {
           clearInput();
-          callbacks.onStairsOpen(currentRoom, { floor: currentFloor, slot: currentSlot, doorId: currentDoorId });
+          callbacks.onStairsOpen(currentRoom, {
+            floor: currentFloor,
+            slot: currentSlot,
+            doorId: currentDoorId,
+            dormFloor: currentDormFloor,
+          });
+          return;
+        }
+        if (pid.startsWith('dorm-stairs-')) {
+          const nextDorm = currentDormFloor < 4 ? ((currentDormFloor + 1) as DormFloorNumber) : 1;
+          setDormFloor(nextDorm);
           return;
         }
         const nextFloor = currentFloor < 3 ? ((currentFloor + 1) as FloorNumber) : 1;
         enterRoom('room-corridor', 'from-stairs', { floor: nextFloor });
+        return;
+      }
+      const resolvedDorm = resolveDormDoor(pid, currentDormFloor);
+      if (resolvedDorm) {
+        enterRoom('room-dorm-room', 'from-dorm-corridor', {
+          dormFloor: currentDormFloor,
+          doorId: resolvedDorm.doorId,
+        });
+        return;
+      }
+      if (pid === 'exit-dorm-corridor') {
+        const returnSpawn = currentDoorId?.startsWith('door-c') ? `return-${currentDoorId}` : 'return-door-c1-r1';
+        enterRoom('room-dorm-corridor', returnSpawn, { dormFloor: currentDormFloor, doorId: undefined });
         return;
       }
       if (pid === 'to-corridor-west') {
@@ -369,7 +432,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
         emitInteraction({ kind: 'stand', id: sittingSeat.name, actionLabel: 'Đứng dậy' });
         return;
       }
-      nearestPrompt = findNearestInteraction(position, this.portals, this.seats, currentFloor);
+      nearestPrompt = findNearestInteraction(position, this.portals, this.seats, currentFloor, 22, 30, currentDormFloor);
       if (!nearestPrompt) {
         emitInteraction(null);
       } else {
@@ -415,6 +478,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
           floor: currentFloor,
           slot: currentSlot,
           doorId: currentDoorId,
+          dormFloor: currentDormFloor,
         });
       }
       for (const object of getLayer(activeMap, 'Objects').objects ?? []) {
@@ -478,12 +542,22 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
           this.updateInteraction(this.position);
         },
         refreshSignage: () => {
-          this.signage?.updateContext({ floor: currentFloor, slot: currentSlot, doorId: currentDoorId });
+          this.signage?.updateContext({
+            floor: currentFloor,
+            slot: currentSlot,
+            doorId: currentDoorId,
+            dormFloor: currentDormFloor,
+          });
         },
       };
 
       if (!destroyed) {
-        callbacks.onRoomChange?.(currentRoom, { floor: currentFloor, slot: currentSlot, doorId: currentDoorId });
+        callbacks.onRoomChange?.(currentRoom, {
+          floor: currentFloor,
+          slot: currentSlot,
+          doorId: currentDoorId,
+          dormFloor: currentDormFloor,
+        });
         this.updateLandmark(this.position);
         this.updateInteraction(this.position);
         if (!notifiedInitialReady) {
@@ -562,6 +636,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     triggerInteract,
     enterRoom,
     setFloor,
+    setDormFloor,
     setClassSlot,
     destroy() {
       if (destroyed) return;

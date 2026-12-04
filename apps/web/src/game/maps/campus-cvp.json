@@ -15554,6 +15554,39 @@
           "height": 0,
           "x": 580,
           "y": 1576
+        },
+        {
+          "id": 235,
+          "name": "return-dorm",
+          "point": true,
+          "rotation": 0,
+          "visible": true,
+          "width": 0,
+          "height": 0,
+          "x": 528,
+          "y": 756
+        },
+        {
+          "id": 236,
+          "name": "return-sports",
+          "point": true,
+          "rotation": 0,
+          "visible": true,
+          "width": 0,
+          "height": 0,
+          "x": 1952,
+          "y": 1556
+        },
+        {
+          "id": 237,
+          "name": "return-pool",
+          "point": true,
+          "rotation": 0,
+          "visible": true,
+          "width": 0,
+          "height": 0,
+          "x": 2044,
+          "y": 1344
         }
       ],
       "opacity": 1,
@@ -15775,6 +15808,72 @@
               "name": "destinationSpawn",
               "type": "string",
               "value": "from-campus-lab"
+            }
+          ]
+        },
+        {
+          "id": 238,
+          "name": "portal-dorm",
+          "rotation": 0,
+          "visible": true,
+          "x": 448,
+          "y": 720,
+          "width": 64,
+          "height": 36,
+          "properties": [
+            {
+              "name": "destinationMap",
+              "type": "string",
+              "value": "room-dorm-corridor"
+            },
+            {
+              "name": "destinationSpawn",
+              "type": "string",
+              "value": "from-campus"
+            }
+          ]
+        },
+        {
+          "id": 239,
+          "name": "portal-sports",
+          "rotation": 0,
+          "visible": true,
+          "x": 1972,
+          "y": 1528,
+          "width": 36,
+          "height": 56,
+          "properties": [
+            {
+              "name": "destinationMap",
+              "type": "string",
+              "value": "room-sports-hall"
+            },
+            {
+              "name": "destinationSpawn",
+              "type": "string",
+              "value": "from-campus"
+            }
+          ]
+        },
+        {
+          "id": 240,
+          "name": "portal-pool",
+          "rotation": 0,
+          "visible": true,
+          "x": 2016,
+          "y": 1364,
+          "width": 56,
+          "height": 32,
+          "properties": [
+            {
+              "name": "destinationMap",
+              "type": "string",
+              "value": "room-pool"
+            },
+            {
+              "name": "destinationSpawn",
+              "type": "string",
+              "value": "from-campus"
             }
           ]
         }
