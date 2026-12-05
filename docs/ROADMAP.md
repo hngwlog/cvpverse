@@ -71,3 +71,17 @@ Before M05, provide approved public-campus overview and landmark references with
 ## Phạm vi playtest hiện tại
 
 Chế độ Khách không cần tài khoản; tài khoản và duyệt huy hiệu mẫu chỉ phục vụ kiểm thử cục bộ. M09 bổ sung Google OAuth có cấu hình và hồ sơ riêng tư; chưa triển khai ra môi trường từ xa.
+
+## Chuỗi mốc phát hành online — chuyenvinhphuc.homes
+
+Chuỗi này bổ sung M10–M12 và M19–M20, không đánh dấu các mốc đó đã được chấp nhận. Phạm vi cụ thể và lý do đóng từng khu nằm trong [ma trận chơi đơn → online](./ONLINE_PARITY.md). Thực hiện lần lượt; không mở cụm tiếp theo trước khi cụm trước đạt QA.
+
+| ID | Phạm vi | Cổng hoàn thành | Trạng thái |
+|---|---|---|---|
+| R0 | Kiểm kê và chốt ma trận online | Đủ bản đồ, cổng, tầng, tương tác, ngoại lệ và đường kiểm thử | Đã lập; [QA R0](./qa/R0.md), chờ maintainer rà soát |
+| R1 | Nền tảng và cụm sân–sảnh–hành lang–thư viện | Room key theo map/tầng/phòng; giao dịch chuyển phòng giữ nguồn nếu đích lỗi/đầy; thử reconnect, tất cả cầu thang, lối thư viện và ghế của cụm | Chưa triển khai (baseline M10 chỉ sân/sảnh) |
+| R2 | Phòng học, phòng Tin, phòng chờ, lab | Từng cửa/tầng từ ma trận, cả lối về, ghế, phòng dùng lại mẫu không thấy nhau; kiểm lại R1 | Chưa triển khai |
+| R3 | Nhà ăn, nhà đa năng, bể bơi; tương tác công khai còn lại | Đủ đường từ sân và giữa nhà đa năng/bể, tương tác cho phép; từ chối KTX/B1 và mọi lối tắt; kiểm lại R1/R2 | Chưa triển khai |
+| R4 | Staging riêng và vận hành | Production build/Node production; kiểm HTTP đặt chỗ, Origin, WSS qua tuyến Cloudflare/Fly; cờ tắt multiplayer/chat riêng, rollback phiên bản và cấu hình, tài khoản thử tách biệt. Chỉ thao tác từ xa khi được phê duyệt | Chưa triển khai, chưa kiểm chứng |
+| R5 | M12, duy nhất **Sân trường CVP** | Duyệt quyền và moderation trên staging thật, thử chặn/tắt tiếng/báo cáo/quyết định/thu hồi, bản nháp và chat qua phòng/tầng; không DM/kết bạn/nhóm riêng. Cờ tắt cho tới khi đạt | Chưa xác minh trên hệ thống thật |
+| R6 | Phát hành và nghiệm thu đầu cuối | Phê duyệt trước deploy/DNS/migration; hai thiết bị trên Wi‑Fi và 4G/5G chạy toàn bộ ma trận đã mở trên tên miền thật, gồm mất mạng/vào lại, rollback nếu không đạt | Chưa phát hành/kiểm chứng trong chuỗi này |
