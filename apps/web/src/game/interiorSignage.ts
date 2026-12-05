@@ -62,6 +62,7 @@ export function createInteriorSignage(
   mapId: string,
   worldHeight: number,
   initialCtx: RoomContext,
+  multiplayer = false,
 ): InteriorSignageHandle {
   if (typeof scene.add?.text !== 'function') {
     return {
@@ -196,7 +197,8 @@ export function createInteriorSignage(
     addBadge(2.7 * TILE, 11.4 * TILE, '← TẦNG 2', { bg: '#16314fd8', size: '6.5px' });
   } else if (kind === 'community') {
     addBadge(13.5 * TILE, 1.55 * TILE, 'QUẦY CƠM · NHÀ ĂN', { bg: '#153250e0', color: '#f6d88b', size: '7.5px' });
-    addBadge(24 * TILE, 3.6 * TILE, '↑ SÂN CHUNG · TẦNG 2', { bg: '#1e4b72e0', color: '#fef3c7', size: '7px' });
+    addBadge(24 * TILE, 3.6 * TILE, multiplayer ? 'LỐI ĐÓNG' : '↑ SÂN CHUNG · TẦNG 2',
+      { bg: '#1e4b72e0', color: '#fef3c7', size: '7px' });
     addBadge(14 * TILE, 15.5 * TILE, '↓ RA SÂN', { bg: '#1f4d3de0', size: '7px' });
   } else if (kind === 'dorm-corridor') {
     const dormFloor = initialCtx.dormFloor ?? 1;

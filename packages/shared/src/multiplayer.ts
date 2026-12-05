@@ -6,7 +6,10 @@ export const MULTIPLAYER_JOIN_PATH = '/api/multiplayer/join';
 export const MULTIPLAYER_CAPACITY = 12;
 export const MULTIPLAYER_PORTAL_PADDING = 22;
 const CORRIDOR_INTERIORS = ['room-classroom', 'room-computer-lab', 'room-science-lab', 'room-lounge'] as const;
-export const MULTIPLAYER_MAPS = ['campus-cvp', 'room-lobby', 'room-corridor', 'room-library', ...CORRIDOR_INTERIORS] as const;
+export const MULTIPLAYER_MAPS = [
+  'campus-cvp', 'room-lobby', 'room-corridor', 'room-library', ...CORRIDOR_INTERIORS,
+  'room-community', 'room-sports-hall', 'room-pool',
+] as const;
 
 export type MultiplayerMapId = typeof MULTIPLAYER_MAPS[number];
 export type MultiplayerAppearance = AccountProfile['appearance'];
@@ -42,6 +45,9 @@ const locations: MultiplayerLocation[] = [
   { id: 'campus-cvp', mapId: 'campus-cvp', floor: 1 },
   { id: 'room-lobby', mapId: 'room-lobby', floor: 1 },
   { id: 'room-library', mapId: 'room-library', floor: 2 },
+  { id: 'room-community', mapId: 'room-community', floor: 1 },
+  { id: 'room-sports-hall', mapId: 'room-sports-hall', floor: 2 },
+  { id: 'room-pool', mapId: 'room-pool', floor: 1 },
 ];
 for (const floor of [1, 2, 3] as const) {
   locations.push({ id: corridorRoomId(floor), mapId: 'room-corridor', floor });
@@ -65,13 +71,16 @@ export function isMultiplayerStair(name: string) {
 
 export function isOpenMultiplayerPortal(mapId: MultiplayerMapId, name: string) {
   switch (mapId) {
-    case 'campus-cvp': return ['portal-lobby', 'portal-corridor', 'portal-lab'].includes(name);
+    case 'campus-cvp': return ['portal-lobby', 'portal-corridor', 'portal-lab', 'portal-community', 'portal-sports', 'portal-pool'].includes(name);
     case 'room-lobby': return isMultiplayerStair(name)
       || ['exit-campus', 'lobby-to-library', 'to-corridor-west', 'to-corridor-east'].includes(name);
     case 'room-corridor': return isMultiplayerStair(name)
       || ['corridor-to-lobby', 'corridor-to-library', 'corridor-to-campus'].includes(name)
       || CORRIDOR_DOORS.includes(name);
     case 'room-library': return ['exit-lobby', 'exit-corridor'].includes(name);
+    case 'room-community': return name === 'exit-campus';
+    case 'room-sports-hall': return name === 'exit-campus' || name === 'sports-to-pool';
+    case 'room-pool': return name === 'exit-campus' || name === 'pool-to-sports';
     case 'room-lounge': return name === 'exit-corridor-front';
     case 'room-classroom':
     case 'room-computer-lab':

@@ -335,6 +335,28 @@ describe('M10 guest rooms over HTTP and WebSocket', () => {
     expect(self(hall)).toMatchObject({ x: 1128, y: 492 });
   }, 40_000);
 
+  it('isolates the sports hall from the pool and reunites two guests on the return route', async () => {
+    const a = await connect((await admission()).seat);
+    const b = await connect((await admission()).seat);
+    const { selfId } = await readSnapshot(a, 2);
+    await readSnapshot(b, 2);
+    await Promise.all([walk(a, { x: 1988, y: 1578 }), walk(b, { x: 1988, y: 1578 })]);
+    const [hallA, hallB] = await Promise.all([a, b].map(async guest => connect(await transfer(guest, 'portal-sports'))));
+    if (!hallA || !hallB) throw new Error('Missing guests in the hall');
+    expect(await readSnapshot(hallA, 2)).toMatchObject({ mapId: 'room-sports-hall', floor: 2 });
+    await walk(hallA, { x: 160, y: 136 });
+    const pool = await connect(await transfer(hallA, 'sports-to-pool'));
+    expect(await readSnapshot(pool, 1)).toMatchObject({ mapId: 'room-pool', floor: 1, selfId });
+    expect((await readSnapshot(hallB, 1)).players.some(player => player.id === selfId)).toBe(false);
+
+    await walk(pool, { x: 160, y: 564 });
+    const hallReturn = await connect(await transfer(pool, 'pool-to-sports'));
+    expect(await readSnapshot(hallReturn, 2)).toMatchObject({ mapId: 'room-sports-hall', floor: 2, selfId });
+    await walk(hallReturn, { x: 108, y: 396 });
+    const campus = await connect(await transfer(hallReturn, 'exit-campus'));
+    expect(self(await readSnapshot(campus, 1))).toMatchObject({ x: 1952, y: 1556 });
+  }, 35_000);
+
   it('caps concurrent seats, keeps HTTP healthy, releases disconnected slots and drops message floods', async () => {
     const admissions = await Promise.all(Array.from({ length: MULTIPLAYER_CAPACITY }, admission));
     const participants = await Promise.all(admissions.map(({ seat }) => connect(seat)));

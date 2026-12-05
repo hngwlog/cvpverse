@@ -140,6 +140,7 @@ export function GameViewport({
 
   const handleNpcDialogue = useCallback((dialogue: NpcDialogue) => {
     setActiveDialogue(dialogue);
+    if (multiplayer) return;
     let rewardMsg: string | null = null;
     updatePlayerState(prev => {
       let next = prev;
@@ -158,7 +159,7 @@ export function GameViewport({
     });
     setDialogueRewardNote(rewardMsg);
     appendChat(dialogue.name, dialogue.lines[0] ?? 'Chào em!', 'npc', dialogue.roleTitle);
-  }, [appendChat, updatePlayerState]);
+  }, [appendChat, multiplayer, updatePlayerState]);
 
   const handleSportComplete = useCallback((activity: SportActivityPoint, finalScore: number) => {
     let earnedBadge: string | null = null;
@@ -285,6 +286,7 @@ export function GameViewport({
             setRoom(nextRoom);
             setRoomCtx(nextCtx);
             setActiveDialogue(null);
+            setActiveSport(null);
             if (!multiplayer) updatePlayerState(prev => recordRoomVisit(prev, nextRoom.mapId));
             onRoomChange?.(nextRoom, nextCtx);
           },
@@ -452,7 +454,7 @@ export function GameViewport({
                 Hành lang KTX
               </button>
             )}
-            {room.kind === 'community' && (
+            {!multiplayer && room.kind === 'community' && (
               <button
                 type="button"
                 className="room-nav-btn"
@@ -461,7 +463,7 @@ export function GameViewport({
                 Lên sân chung · Tầng 2
               </button>
             )}
-            {room.kind === 'sports-hall' && (
+            {!multiplayer && room.kind === 'sports-hall' && (
               <>
                 <button
                   type="button"
@@ -492,7 +494,7 @@ export function GameViewport({
                 </button>
               </>
             )}
-            {room.kind === 'pool' && (
+            {!multiplayer && room.kind === 'pool' && (
               <>
                 <button
                   type="button"
@@ -756,7 +758,7 @@ export function GameViewport({
     {status === 'ready' && activeDialogue && (
       <NpcDialogueBox
         dialogue={activeDialogue}
-        rewardNotice={dialogueRewardNote}
+        rewardNotice={multiplayer ? null : dialogueRewardNote}
         onClose={() => {
           setActiveDialogue(null);
           setDialogueRewardNote(null);
@@ -766,9 +768,9 @@ export function GameViewport({
     {status === 'ready' && activeSport && (
       <SportsActivityModal
         activity={activeSport}
-        bestScore={playerState.bestScores[activeSport.sport]}
+        bestScore={multiplayer ? undefined : playerState.bestScores[activeSport.sport]}
         reducedMotion={reducedMotion || systemReducedMotion}
-        onComplete={handleSportComplete}
+        onComplete={multiplayer ? undefined : handleSportComplete}
         onClose={() => setActiveSport(null)}
       />
     )}

@@ -3,9 +3,9 @@ import { evaluateSwimmingResult, type SportActivityPoint } from './game/sportsGa
 
 interface SportsActivityModalProps {
   activity: SportActivityPoint;
-  bestScore: number;
+  bestScore?: number;
   reducedMotion: boolean;
-  onComplete: (activity: SportActivityPoint, score: number) => void;
+  onComplete?: (activity: SportActivityPoint, score: number) => void;
   onClose: () => void;
 }
 
@@ -53,7 +53,7 @@ export function SportsActivityModal({
       setDone(true);
       if (!reportedRef.current) {
         reportedRef.current = true;
-        onComplete(activity, finalScore);
+        onComplete?.(activity, finalScore);
       }
     },
     [activity, onComplete],
@@ -1250,7 +1250,9 @@ export function SportsActivityModal({
         </div>
         <div className="sport-fs-score">
           <span>Điểm: <strong>{score}</strong></span>
-          <span>Kỷ lục: <strong>{Math.max(bestScore, score)}</strong></span>
+          {bestScore === undefined
+            ? <span>Tập cá nhân · Không lưu điểm hoặc trao thưởng</span>
+            : <span>Kỷ lục: <strong>{Math.max(bestScore, score)}</strong></span>}
           <button type="button" className="room-exit-btn" onClick={onClose}>
             Thoát (Esc)
           </button>

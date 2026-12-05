@@ -73,3 +73,7 @@ R1 đăng ký sáu phòng Colyseus cố định cho sân, sảnh, ba tầng hàn
 ## R2 — Phòng nội thất dùng chung mẫu Tiled
 
 Danh tính nội thất lấy từ tầng và cửa đã vào, không lấy từ tên JSON. Client và server dùng chung quy tắc chọn mẫu; server giữ khóa phòng qua reconnect và dùng nó để định tuyến snapshot, ghế và roster. Server tạo instance khi cần từ danh sách hữu hạn, chia sẻ yêu cầu tạo cùng khóa và trả đúng spawn của cửa gốc. Báo cáo chỉ lưu loại map. Xem [QA R2](./qa/R2.md).
+
+## R3 — Cụm công cộng và hoạt động cá nhân
+
+Nhà ăn mẫu, Nhà đa năng và Bể bơi dùng registry và route Tiled giống R1–R2. Cổng vào KTX/B1 bị loại khỏi danh sách cho phép cả server lẫn game client. NPC và minigame tập cá nhân chỉ chạy trong trình duyệt, không gửi sự kiện xã hội hay ghi điểm/thưởng online. Xem [QA R3](./qa/R3.md).

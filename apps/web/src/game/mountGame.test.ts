@@ -438,6 +438,65 @@ describe('game scene lifecycle', () => {
     expect(mock.close).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    ['campus-cvp', 1, 1556, 904, 'sport-campus-football'],
+    ['campus-cvp', 1, 2036, 1184, 'sport-campus-basketball'],
+    ['room-sports-hall', 2, 204, 420, 'sport-hall-basketball'],
+    ['room-sports-hall', 2, 460, 420, 'sport-hall-badminton'],
+    ['room-pool', 1, 172, 268, 'sport-pool-swim'],
+  ] as const)('offers local-only practice at %s/%s (%s, %s)', (mapId, floor, x, y, id) => {
+    prepareObserver();
+    mock.failWorld = false;
+    mock.onlineSnapshot = {
+      version: 1, mapId, floor, selfId: '1111111111111111',
+      players: [{
+        id: '1111111111111111', x, y, alias: 'Khách 11111111',
+        appearance: DEFAULT_APPEARANCE, direction: 'up', moving: false,
+      }],
+    };
+    const onSportOpen = vi.fn();
+    const handle = mountGame(document.createElement('div'), {
+      multiplayer: true, onReady: vi.fn(), onError: vi.fn(), onSportOpen,
+    });
+    const exterior = campus();
+    exterior.create();
+    exterior.update(16, 16);
+    const scene = mapId === 'campus-cvp' ? exterior : campus();
+    if (scene !== exterior) scene.create();
+    scene.update(32, 16);
+    handle.triggerInteract();
+    expect(onSportOpen).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id }));
+    expect(mock.interact).not.toHaveBeenCalled();
+    handle.destroy();
+  });
+
+  it('offers fictional NPC dialogue online without a reward or room interaction', () => {
+    prepareObserver();
+    mock.failWorld = false;
+    mock.onlineSnapshot = {
+      version: 1, mapId: 'campus-cvp', selfId: '1111111111111111',
+      players: [{
+        id: '1111111111111111', x: 1052, y: 2012, alias: 'Khách 11111111',
+        appearance: DEFAULT_APPEARANCE, direction: 'up', moving: false,
+      }],
+    };
+    const onNpcDialogue = vi.fn();
+    const handle = mountGame(document.createElement('div'), {
+      multiplayer: true, onReady: vi.fn(), onError: vi.fn(), onNpcDialogue,
+    });
+    const scene = campus();
+    scene.create();
+    scene.update(16, 16);
+    handle.triggerInteract();
+    expect(onNpcDialogue).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      npcId: 'guard-main-gate', name: 'Bảo vệ hư cấu',
+    }));
+    expect(onNpcDialogue.mock.calls[0]?.[0]).not.toHaveProperty('rewardItemId');
+    expect(JSON.stringify(onNpcDialogue.mock.calls[0])).not.toMatch(/B1|KTX/);
+    expect(mock.interact).not.toHaveBeenCalled();
+    handle.destroy();
+  });
+
   it('routes between C3 and C4 via floor 2 and restores the room door on exit', () => {
     prepareObserver();
     mock.failWorld = false;

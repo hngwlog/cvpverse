@@ -379,11 +379,26 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     sceneHandle?.refreshInteraction();
   }
 
+  function openNpcDialogue(npc: NpcInstance) {
+    clearInput();
+    callbacks.onNpcDialogue?.({
+      npcId: npc.id,
+      name: isMultiplayer ? (npc.role === 'guard' ? 'Bảo vệ hư cấu' : 'Giáo viên hư cấu') : npc.name,
+      roleTitle: isMultiplayer ? 'Nhân vật mô phỏng' : npc.roleTitle,
+      role: npc.role,
+      lines: isMultiplayer
+        ? ['Chào bạn! Hãy đi theo biển chỉ dẫn để khám phá các khu mô phỏng đang mở.']
+        : npc.lines,
+      ...(isMultiplayer ? {} : { rewardItemId: npc.rewardItemId }),
+    });
+  }
+
   function triggerInteract() {
     if (destroyed || failed || !active) return;
     if (isMultiplayer) {
       const snapshot = multiplayer?.snapshot;
       const self = snapshot?.players.find(player => player.id === snapshot.selfId);
+      if (!self) return;
       if (self?.seated) {
         multiplayer?.interact({ stand: true });
       } else if (nearestPrompt?.kind === 'seat') {
@@ -394,6 +409,11 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
         if (nearestPrompt.isStairs) {
           callbacks.onStairsOpen?.(currentRoom, { floor: currentFloor, slot: currentSlot });
         } else multiplayer?.interact({ portal: nearestPrompt.id });
+      } else if (nearestSport) {
+        clearInput();
+        callbacks.onSportOpen?.(nearestSport);
+      } else if (nearestNpc) {
+        openNpcDialogue(nearestNpc);
       }
       return;
     }
@@ -407,15 +427,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
         return;
       }
       if (!activeVehicle && nearestNpc) {
-        clearInput();
-        callbacks.onNpcDialogue?.({
-          npcId: nearestNpc.id,
-          name: nearestNpc.name,
-          roleTitle: nearestNpc.roleTitle,
-          role: nearestNpc.role,
-          lines: nearestNpc.lines,
-          rewardItemId: nearestNpc.rewardItemId,
-        });
+        openNpcDialogue(nearestNpc);
         return;
       }
       if (!activeVehicle && nearestSport) {
@@ -714,17 +726,26 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     private updateInteraction(position: Vector) {
       if (isMultiplayer) {
         const snapshot = multiplayer?.snapshot;
+        nearestSport = null;
+        nearestNpc = null;
         if (snapshot?.players.some(player => player.id === snapshot.selfId && player.seated)) {
           nearestPrompt = null;
           emitInteraction({ kind: 'stand', id: 'seat', actionLabel: 'Đứng dậy' });
           return;
         }
         nearestPrompt = findNearestInteraction(position, this.portals, this.seats, currentFloor, MULTIPLAYER_PORTAL_PADDING);
-        emitInteraction(nearestPrompt && {
-          kind: nearestPrompt.kind,
-          id: nearestPrompt.id,
-          actionLabel: nearestPrompt.actionLabel,
-        });
+        if (nearestPrompt) {
+          const actionLabel = nearestPrompt.id === 'portal-community' ? 'Vào Nhà ăn mẫu' : nearestPrompt.actionLabel;
+          emitInteraction({ kind: nearestPrompt.kind, id: nearestPrompt.id, actionLabel });
+          return;
+        }
+        nearestSport = findNearestSportActivity(position, currentMapId);
+        if (nearestSport) {
+          emitInteraction({ kind: 'sport', id: nearestSport.id, actionLabel: 'Tập cá nhân · ' + nearestSport.title });
+          return;
+        }
+        nearestNpc = findNearestNpc(position, this.npcs, 52);
+        emitInteraction(nearestNpc && { kind: 'npc', id: nearestNpc.id, actionLabel: 'Trò chuyện với nhân vật hư cấu' });
         return;
       }
       if (sittingSeat) {
@@ -846,7 +867,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
           slot: currentSlot,
           doorId: currentDoorId,
           dormFloor: currentDormFloor,
-        });
+        }, isMultiplayer);
       }
       for (const object of getLayer(activeMap, 'Objects').objects ?? []) {
         if (object.gid) renderTile(object.gid, object.x, object.y, object.width, object.height, object.y, 1);
@@ -866,7 +887,8 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
           .setDepth(npc.y);
         let label: Phaser.GameObjects.Text | undefined;
         if (typeof this.add.text === 'function') {
-          const shortName = npc.name.split(' (')[0] ?? npc.name;
+          const shortName = isMultiplayer ? (npc.role === 'guard' ? 'Bảo vệ · NPC' : 'Giáo viên · NPC')
+            : npc.name.split(' (')[0] ?? npc.name;
           label = this.add.text(npc.x, npc.y - 38, shortName, {
             fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
             fontSize: '6.5px',
@@ -1125,6 +1147,8 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
       this.nameplate?.setVisible(false);
       this.multiplayerAvatars?.clear();
       nearestPrompt = null;
+      nearestSport = null;
+      nearestNpc = null;
       emitInteraction(null);
     }
 
@@ -1172,6 +1196,9 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
         nearestPrompt = null;
         emitInteraction(null);
         currentRoom = getRoomDefinition(currentMapId);
+        if (currentRoom.kind === 'community') {
+          currentRoom = { ...currentRoom, title: 'Nhà ăn mẫu', genericLabel: 'Nhà ăn mô phỏng · Chỉ mở lối ra sân' };
+        }
         callbacks.onLandmark?.(null);
         sceneHandle?.reloadMap();
         return;

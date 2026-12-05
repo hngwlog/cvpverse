@@ -25,6 +25,9 @@ const reportSource = {
   'room-computer-lab': 'Phòng Tin học mẫu',
   'room-science-lab': 'Phòng thực hành mẫu',
   'room-lounge': 'Phòng chờ mẫu',
+  'room-community': 'Nhà ăn mẫu',
+  'room-sports-hall': 'Nhà đa năng mẫu',
+  'room-pool': 'Bể bơi mẫu',
 
   'community-chat': 'Chat · Sân trường CVP',
 };
