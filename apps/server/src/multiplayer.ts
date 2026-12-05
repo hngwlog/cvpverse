@@ -7,7 +7,7 @@ import type { SafetyState } from './safety.js';
 import { Router, type Request } from 'express';
 import {
   ACCOUNT_CONTEXT_HEADER, SAFETY_REVOKED_CLOSE_CODE, type SafetyRelationshipAction,
-  MULTIPLAYER_CAPACITY, MULTIPLAYER_JOIN_PATH, MULTIPLAYER_ROOMS, MULTIPLAYER_SESSION_PATH, MULTIPLAYER_VERSION,
+  MULTIPLAYER_CAPACITY, MULTIPLAYER_SPEED, MULTIPLAYER_JOIN_PATH, MULTIPLAYER_ROOMS, MULTIPLAYER_SESSION_PATH, MULTIPLAYER_VERSION,
   isMovementIntent, isMultiplayerAppearance, isMultiplayerRecord, isMultiplayerToken,
   type MultiplayerAppearance, type MultiplayerLocation, type MultiplayerPlayer, type MultiplayerSeatReservation,
   type MultiplayerSnapshot,
@@ -16,7 +16,6 @@ import { moveWithCollision, normalize, type Vector } from '@cvpverse/shared/move
 import { isNearMultiplayerPortal, loadMultiplayerMaps, resolveMultiplayerArrival, type MultiplayerMaps } from './multiplayerMaps.js';
 
 const TICK_MS = 50;
-const SPEED = 125;
 const INPUT_LEASE_MS = 300;
 const SEAT_SECONDS = 5;
 const GUEST_IDLE_MS = 10 * 60_000;
@@ -230,7 +229,7 @@ class PlaytestRoom extends Room<object, never, never, never> {
 
       occupant.direction = Math.abs(x) > Math.abs(y) ? (x < 0 ? 'left' : 'right') : (y < 0 ? 'up' : 'down');
       const position = occupant.guest.placement.position;
-      const next = moveWithCollision(position, { x: x * SPEED, y: y * SPEED }, TICK_MS / 1000, map.grid);
+      const next = moveWithCollision(position, { x: x * MULTIPLAYER_SPEED, y: y * MULTIPLAYER_SPEED }, TICK_MS / 1000, map.grid);
       occupant.guest.placement.position = next;
       occupant.moving = position.x !== next.x || position.y !== next.y;
     }

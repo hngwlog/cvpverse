@@ -6,6 +6,7 @@ export const MULTIPLAYER_JOIN_PATH = '/api/multiplayer/join';
 export const MULTIPLAYER_FEATURES_PATH = '/api/multiplayer/features';
 export const MULTIPLAYER_CAPACITY = 12;
 export const MULTIPLAYER_PORTAL_PADDING = 22;
+export const MULTIPLAYER_SPEED = 125;
 const CORRIDOR_INTERIORS = ['room-classroom', 'room-computer-lab', 'room-science-lab', 'room-lounge'] as const;
 export const MULTIPLAYER_MAPS = [
   'campus-cvp', 'room-lobby', 'room-corridor', 'room-library', ...CORRIDOR_INTERIORS,

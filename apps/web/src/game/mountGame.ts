@@ -22,7 +22,7 @@ import {
 import { destinations, imageSources, loadMap, mapSources } from './maps';
 import type { GameMap, MapLayer, MapObject } from './mapValidator.mjs';
 import { connectMultiplayer, type MultiplayerConnection, type MultiplayerStatus, type RoomSafetyRoster } from './multiplayer';
-import { createAvatarNameplate, interpolateAvatar, MultiplayerAvatars } from './multiplayerAvatars';
+import { createAvatarNameplate, interpolateAvatar, MultiplayerAvatars, onlineVisualTarget } from './multiplayerAvatars';
 import {
   extractPortals,
   extractSeats,
@@ -596,6 +596,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     private moveMarker: Phaser.GameObjects.Graphics | undefined;
     private sportMarkerFx: Phaser.GameObjects.Graphics | undefined;
     private atmosphere: AtmosphereHandle | undefined;
+    private atmosphereElapsedMs = 0;
     private signage: InteriorSignageHandle | undefined;
     private interiorFestival: ((season: SeasonThemeId) => void) | undefined;
     private world = { x: 0, y: 0, width: map.width * 32, height: map.height * 32 };
@@ -1215,11 +1216,14 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
       if (this.position.x !== self.x || this.position.y !== self.y) this.stallMs = 0;
       this.position = { x: self.x, y: self.y };
       this.direction = self.direction;
-      if (active) multiplayer?.sendInput(this.steeringIntent(input, delta));
+      const intent = active ? this.steeringIntent(input, delta) : { x: 0, y: 0 };
+      if (active) multiplayer?.sendInput(intent);
       this.player.setVisible(true);
       this.walkCycleMs = self.moving ? this.walkCycleMs + delta : 0;
       const frame = Math.floor(this.walkCycleMs / 115) % AVATAR_WALK_FRAME_COUNT;
-      const position = interpolateAvatar(this.player, self, delta, newlyJoined || Boolean(callbacks.reducedMotion));
+      const snap = newlyJoined || Boolean(callbacks.reducedMotion);
+      const target = snap ? self : onlineVisualTarget(self, intent, this.grid);
+      const position = interpolateAvatar(this.player, target, delta, snap);
       this.applyPlayerVisual(frame, position);
       this.multiplayerAvatars?.update(snapshot.players, self.id, delta, Boolean(callbacks.reducedMotion));
       this.drawMoveMarker(time);
@@ -1229,7 +1233,16 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
 
     update(time: number, delta: number) {
       if (!this.player || (!active && !isMultiplayer)) return;
-      this.atmosphere?.update(time, delta);
+      if (this.atmosphere) {
+        if (isMultiplayer) {
+          // Decorative graphics are rebuilt on each update; keep them off the avatar's frame budget.
+          this.atmosphereElapsedMs += delta;
+          if (this.atmosphereElapsedMs >= 40) {
+            this.atmosphere.update(time, this.atmosphereElapsedMs);
+            this.atmosphereElapsedMs = 0;
+          }
+        } else this.atmosphere.update(time, delta);
+      }
       if (this.npcs.length > 0) {
         updateNpcs(this.npcs, this.position, delta, this.grid, Boolean(callbacks.reducedMotion));
         this.npcs.forEach((npc, idx) => {

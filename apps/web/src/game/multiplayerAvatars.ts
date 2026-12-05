@@ -1,8 +1,8 @@
-import type { MultiplayerSnapshot } from '@cvpverse/shared';
+import { MULTIPLAYER_SPEED, type MultiplayerSnapshot } from '@cvpverse/shared';
 import type Phaser from 'phaser';
 import { AVATAR_DIRECTIONS, AVATAR_ORIGIN, AVATAR_WALK_FRAME_COUNT, avatarTextureKey } from './avatarSprite';
 import { createChibiPlayerTextures } from './campusAtmosphere';
-import type { Vector } from './movement';
+import { moveWithCollision, type CollisionGrid, type Vector } from './movement';
 
 type OnlinePlayer = MultiplayerSnapshot['players'][number];
 type RemoteNode = {
@@ -32,6 +32,12 @@ export function interpolateAvatar(previous: Vector, target: Vector, delta: numbe
   if (reducedMotion || distance < 0.25 || distance > 70) return { x: target.x, y: target.y };
   const blend = 1 - Math.exp(-delta / 45);
   return { x: previous.x + dx * blend, y: previous.y + dy * blend };
+}
+
+/** An 80 ms visual lead only, anchored to the latest authoritative position. */
+export function onlineVisualTarget(player: OnlinePlayer, intent: Vector, grid: CollisionGrid): Vector {
+  if (player.seated || (!intent.x && !intent.y)) return player;
+  return moveWithCollision(player, { x: intent.x * MULTIPLAYER_SPEED, y: intent.y * MULTIPLAYER_SPEED }, 0.08, grid);
 }
 
 export class MultiplayerAvatars {
