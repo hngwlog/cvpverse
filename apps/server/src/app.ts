@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import express, { type ErrorRequestHandler, type Request, type Response } from 'express';
+import express, { type ErrorRequestHandler, type Request, type Response, type Router } from 'express';
 import {
   ADMIN_VERIFICATIONS_PATH,
   AUTH_CONFIG_PATH,
@@ -88,7 +88,7 @@ function isDataDirectoryWritable(dataFile: string | null): boolean {
   }
 }
 
-export function createApp(options: Partial<ServerAppOptions> = {}) {
+export function createApp(options: Partial<ServerAppOptions> = {}, multiplayerRoutes?: Router) {
   const config: ServerAppOptions = {
     devGmailLoginEnabled: !options.supabaseAuth && (options.devGmailLoginEnabled ?? false),
     adminReviewToken: options.adminReviewToken ?? null,
@@ -133,6 +133,7 @@ export function createApp(options: Partial<ServerAppOptions> = {}) {
     next();
   });
   app.use(express.json({ limit: '16kb' }));
+  if (multiplayerRoutes) app.use(multiplayerRoutes);
 
   function useSecureCookie(request: Request): boolean {
     return config.cookieSecure || (config.trustProxy && request.secure);

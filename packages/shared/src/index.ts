@@ -1,3 +1,5 @@
+export * from './multiplayer.js';
+
 export const HEALTH_PATH = '/health';
 export const AUTH_CONFIG_PATH = '/api/auth/config';
 export const AUTH_SESSION_PATH = '/api/auth/session';

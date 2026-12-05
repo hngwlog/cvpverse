@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { MultiplayerSnapshot } from '@cvpverse/shared';
+import { DEFAULT_APPEARANCE } from '../playerProfile';
 import { cameraZoom, mountGame } from './mountGame';
 
 type SceneInstance = { create(): void; update(time: number, delta: number): void };
@@ -18,12 +20,41 @@ const mock = vi.hoisted(() => ({
   textPos: vi.fn(),
   sceneStart: vi.fn(),
   bgColor: vi.fn(),
+  onlineSnapshot: null as MultiplayerSnapshot | null,
+  sendInput: vi.fn(),
+  interact: vi.fn(),
+  stop: vi.fn(),
+  close: vi.fn(),
+  imageDestroy: vi.fn(),
+  textureRemove: vi.fn(),
   inputHandlers: new Map<string, Set<(...args: unknown[]) => void>>(),
   failWorld: true,
+}));
+vi.mock('./multiplayer', () => ({
+  connectMultiplayer: () => ({
+    get snapshot() { return mock.onlineSnapshot; },
+    sendInput: mock.sendInput,
+    interact: mock.interact,
+    stop: mock.stop,
+    close: mock.close,
+  }),
 }));
 vi.mock('phaser', () => {
   class Scene {
     scene = { start: mock.sceneStart };
+    events = { once: vi.fn() };
+    textures = { remove: mock.textureRemove };
+    make = {
+      graphics: () => {
+        const graphics = {
+          fillStyle: () => graphics,
+          fillRect: () => graphics,
+          generateTexture: vi.fn(),
+          destroy: vi.fn(),
+        };
+        return graphics;
+      },
+    };
     time = { now: 0 };
     input = {
       on: (event: string, fn: (...args: unknown[]) => void) => {
@@ -51,9 +82,23 @@ vi.mock('phaser', () => {
         };
         return graphics;
       },
-      image: () => {
+      image: (x: number, y: number, key: string) => {
         if (mock.failWorld) throw new Error('cannot create world');
-        const image = { setOrigin: () => image, setDisplaySize: () => image, setPosition: (...args: number[]) => { mock.position(...args); return image; }, setDepth: (depth: number) => { mock.playerDepth(depth); return image; }, setTexture: (key: string) => { mock.texture(key); return image; } };
+        const image = {
+          x, y,
+          setOrigin: () => image,
+          setDisplaySize: () => image,
+          setPosition: (nextX: number, nextY: number) => {
+            image.x = nextX;
+            image.y = nextY;
+            mock.position(nextX, nextY);
+            return image;
+          },
+          setDepth: (depth: number) => { mock.playerDepth(depth); return image; },
+          setTexture: (nextKey: string) => { mock.texture(nextKey); return image; },
+          setVisible: () => image,
+          destroy: () => mock.imageDestroy(key),
+        };
         return image;
       },
       text: (...args: unknown[]) => {
@@ -64,6 +109,7 @@ vi.mock('phaser', () => {
           setDepth: () => label,
           setPosition: (...pos: number[]) => { mock.textPos(...pos); return label; },
           setText: () => label,
+          setVisible: () => label,
           destroy: () => label,
         };
         return label;
@@ -87,7 +133,7 @@ vi.mock('phaser', () => {
   return { default: { Scene, Game, AUTO: 0, Scale: { RESIZE: 0 } } };
 });
 
-afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); mock.inputHandlers.clear(); mock.failWorld = true; });
+afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); mock.inputHandlers.clear(); mock.failWorld = true; mock.onlineSnapshot = null; });
 
 function prepareObserver() {
   vi.stubGlobal('ResizeObserver', class {
@@ -288,6 +334,71 @@ describe('game scene lifecycle', () => {
     expect(onError).not.toHaveBeenCalled();
     handle.destroy();
   });
+  it('renders only server-assigned online players, follows snapshots, and removes peers on transfer or loss', () => {
+    prepareObserver();
+    mock.failWorld = false;
+    const self = {
+      id: '1111111111111111', alias: 'Khách AAAAAAAA', x: 1092, y: 1700,
+      appearance: DEFAULT_APPEARANCE, direction: 'up', moving: false,
+    } as const;
+    const peer = {
+      ...self, id: '2222222222222222', alias: 'Khách BBBBBBBB', x: 1112,
+    };
+    const snapshot: MultiplayerSnapshot = {
+      version: 1, mapId: 'campus-cvp', selfId: self.id, players: [self, peer],
+    };
+    mock.onlineSnapshot = snapshot;
+    const onError = vi.fn();
+    const onRoomChange = vi.fn();
+    const handle = mountGame(document.createElement('div'), {
+      multiplayer: true,
+      guestName: 'Tên riêng cục bộ',
+      onReady: vi.fn(),
+      onError,
+      onRoomChange,
+      reducedMotion: true,
+    });
+    const exterior = campus();
+    exterior.create();
+    // A background tab may receive its first snapshot before its first rendered frame.
+    handle.setInput({ x: 1, y: 0 });
+    exterior.update(16, 16);
+    expect(mock.sendInput).toHaveBeenLastCalledWith({ x: 1, y: 0 });
+    expect(mock.text).not.toHaveBeenCalledWith(expect.anything(), expect.anything(), 'Tên riêng cục bộ', expect.anything());
+    expect(mock.text).toHaveBeenCalledWith(1092, 1660, self.alias, expect.anything());
+    expect(mock.text).toHaveBeenCalledWith(1112, 1660, peer.alias, expect.anything());
+
+    exterior.update(32, 16);
+    expect(mock.sendInput).toHaveBeenLastCalledWith({ x: 1, y: 0 });
+    expect(mock.position).toHaveBeenCalledWith(self.x, self.y);
+    mock.onlineSnapshot = { ...snapshot, players: [self, { ...peer, x: 1125, direction: 'right', moving: true }] };
+    exterior.update(148, 116);
+    expect(mock.position).toHaveBeenLastCalledWith(1125, 1700);
+    expect(mock.texture).toHaveBeenLastCalledWith('peer-2222222222222222-right-1');
+
+    expect(handle.enterRoom('room-lobby', 'from-campus')).toBe(false);
+    handle.triggerInteract();
+    expect(mock.interact).toHaveBeenCalledOnce();
+    expect(mock.sceneStart).not.toHaveBeenCalled();
+    const lobbySelf = { ...self, x: 512, y: 428 };
+    mock.onlineSnapshot = { ...snapshot, mapId: 'room-lobby', players: [lobbySelf] };
+    exterior.update(164, 16);
+    expect(mock.sceneStart).toHaveBeenLastCalledWith('Preload');
+    expect(mock.imageDestroy).toHaveBeenCalledWith('peer-2222222222222222-up-0');
+    expect(mock.textureRemove).toHaveBeenCalledTimes(16);
+    const lobby = campus();
+    lobby.create();
+    lobby.update(180, 16);
+    expect(onRoomChange).toHaveBeenLastCalledWith(expect.objectContaining({ mapId: 'room-lobby' }), expect.anything());
+    expect(mock.position).toHaveBeenLastCalledWith(512, 428);
+    mock.onlineSnapshot = null;
+    lobby.update(196, 16);
+    expect(mock.stop).toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
+    handle.destroy();
+    expect(mock.close).toHaveBeenCalledOnce();
+  });
+
   it('routes between C3 and C4 via floor 2 and restores the room door on exit', () => {
     prepareObserver();
     mock.failWorld = false;

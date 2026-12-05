@@ -46,6 +46,7 @@ export function GameViewport({
   reducedMotion,
   seasonTheme = 'default',
   mapId,
+  multiplayer = false,
   guestName,
   cohortTag,
   roleLabel,
@@ -59,6 +60,7 @@ export function GameViewport({
   reducedMotion: boolean;
   seasonTheme?: SeasonThemeId;
   mapId?: string;
+  multiplayer?: boolean;
   guestName?: string;
   cohortTag?: string;
   roleLabel?: string;
@@ -78,6 +80,7 @@ export function GameViewport({
   const [interaction, setInteraction] = useState<ActiveInteraction | null>(null);
   const [vehicle, setVehicle] = useState<ActiveVehicleState | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [networkStatus, setNetworkStatus] = useState({ message: 'Đang kết nối…', peers: 0 });
   const [stairsOpen, setStairsOpen] = useState(false);
   const [dockTab, setDockTab] = useState<DockTab | null>(null);
   const [activeDialogue, setActiveDialogue] = useState<NpcDialogue | null>(null);
@@ -236,6 +239,8 @@ export function GameViewport({
     setInteraction(null);
     setVehicle(null);
     setNotice(null);
+    setNetworkStatus({ message: 'Đang kết nối…', peers: 0 });
+    if (multiplayer) setDockTab(null);
     setStairsOpen(false);
     onRoomChange?.(initialRoom, initialCtx);
     void import('./game/mountGame').then(({ mountGame }) => {
@@ -243,6 +248,10 @@ export function GameViewport({
       try {
         const game = mountGame(containerRef.current, {
           mapId,
+          multiplayer,
+          onMultiplayerStatus: nextStatus => {
+            if (!cancelled) setNetworkStatus(nextStatus);
+          },
           guestName,
           playerAppearance,
           onLandmark: mapId === 'campus-cvp' ? setLandmark : undefined,
@@ -251,7 +260,7 @@ export function GameViewport({
             setRoom(nextRoom);
             setRoomCtx(nextCtx);
             setActiveDialogue(null);
-            updatePlayerState(prev => recordRoomVisit(prev, nextRoom.mapId));
+            if (!multiplayer) updatePlayerState(prev => recordRoomVisit(prev, nextRoom.mapId));
             onRoomChange?.(nextRoom, nextCtx);
           },
           onInteractionChange: nextInteraction => {
@@ -294,7 +303,7 @@ export function GameViewport({
       }
     }).catch(fail);
     return () => { cancelled = true; gameRef.current?.destroy(); gameRef.current = null; };
-  }, [attempt, guestName, handleNpcDialogue, mapId, onRoomChange, playerAppearance, reducedMotion, systemReducedMotion, updatePlayerState]);
+  }, [attempt, guestName, handleNpcDialogue, mapId, multiplayer, onRoomChange, playerAppearance, reducedMotion, systemReducedMotion, updatePlayerState]);
 
   useEffect(() => {
     gameRef.current?.setActive(effectiveActive);
@@ -373,6 +382,11 @@ export function GameViewport({
     </div>}
     <div className="immersive-hud">
       <div className="immersive-hud-row">{children}</div>
+      {multiplayer && (
+        <p className="multiplayer-status" role="status" aria-label="Trạng thái chơi cùng">
+          {networkStatus.message} · {networkStatus.peers} khách khác trong phòng
+        </p>
+      )}
       {status === 'ready' && !isInterior && mapId === 'campus-cvp' && landmark && (
         <p className="campus-landmark" role="status">{campusLandmarkName(landmark)} · vị trí mô phỏng</p>
       )}
@@ -486,7 +500,7 @@ export function GameViewport({
                 </button>
               </>
             )}
-            {room.defaultExitSpawn && room.kind !== 'dorm-room' && (
+            {!multiplayer && room.defaultExitSpawn && room.kind !== 'dorm-room' && (
               <button
                 type="button"
                 className="room-exit-btn"
@@ -714,7 +728,7 @@ export function GameViewport({
         onClose={() => setActiveSport(null)}
       />
     )}
-    {status === 'ready' && !stairsOpen && !activeSport && (
+    {!multiplayer && status === 'ready' && !stairsOpen && !activeSport && (
       <GameDock
         activeTab={dockTab}
         onToggleTab={setDockTab}

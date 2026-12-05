@@ -16,8 +16,8 @@ export interface AvatarPixelRect {
   color: string;
 }
 
-export function avatarTextureKey(direction: AvatarDirection, frame = 0): string {
-  return `player-${direction}-${frame}`;
+export function avatarTextureKey(direction: AvatarDirection, frame = 0, prefix = 'player'): string {
+  return `${prefix}-${direction}-${frame}`;
 }
 
 const OUTLINE = '#1b293b';

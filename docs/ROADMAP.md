@@ -31,7 +31,7 @@
 | M07 | Character customization | Original CVP avatar builder | `feat(avatar): add customizable student characters` | Implemented; [pending manual QA](./qa/M07.md). Generic uniform placeholder; authenticity unverified |
 | M08 | Identity presentation | Downloadable CVPverse virtual card | `feat(profile): add virtual student card and onboarding` | Implemented; [pending manual QA](./qa/M08.md) |
 | M09 | Database and authentication | Google sign-in + persistent private profile | `feat(auth): add Supabase authentication and persistent profiles` | Implemented; [pending manual QA and real OAuth verification](./qa/M09.md) |
-| M10 | Realtime rooms | Two browsers see each other | `feat(multiplayer): synchronize authoritative campus rooms` | Not started |
+| M10 | Realtime rooms | Two browsers see each other | `feat(multiplayer): synchronize authoritative campus rooms` | Implemented for the campus and main lobby; [pending manual QA](./qa/M10.md) |
 | M11 | Safety and administration | Reports, blocks and role-based admin | `feat(safety): establish moderation and access controls` | Not started |
 | M12 | Chat and friend groups | Realtime room chat and friend interactions | `feat(social): add moderated chat and friend connections` | Not started |
 | M13 | Class communities | Class hub and controlled chalkboard | `feat(community): add class hubs and shared chalkboards` | Not started |

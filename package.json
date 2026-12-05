@@ -8,7 +8,7 @@
     "pnpm": ">=10.10.0 <11"
   },
   "scripts": {
-    "dev": "pnpm --filter @cvpverse/shared build && concurrently -k -n web,server 'pnpm --filter @cvpverse/web dev' 'pnpm --filter @cvpverse/server dev'",
+    "dev": "pnpm --filter @cvpverse/shared build && concurrently -k -n web,server 'pnpm --filter @cvpverse/web dev' 'NODE_ENV=${NODE_ENV:-development} pnpm --filter @cvpverse/server dev'",
     "lint": "eslint .",
     "typecheck": "pnpm --filter @cvpverse/shared build && pnpm -r --if-present typecheck",
     "test": "pnpm --filter @cvpverse/shared build && pnpm -r --if-present test",

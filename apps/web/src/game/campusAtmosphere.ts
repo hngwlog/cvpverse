@@ -154,12 +154,15 @@ function findBoulevardCenterY(map: GameMap, pathsLayer: MapLayer | undefined): n
 export function createChibiPlayerTextures(
   scene: Phaser.Scene,
   appearance: PlayerAppearance = DEFAULT_APPEARANCE,
+  prefix = 'player',
 ): void {
-  const shadow = scene.make.graphics({ x: 0, y: 0 }, false);
-  shadow.fillStyle(0x162c24, 0.28);
-  drawOval(shadow, 13, 5, 22, 8);
-  shadow.generateTexture('player-shadow', 26, 10);
-  shadow.destroy();
+  if (prefix === 'player') {
+    const shadow = scene.make.graphics({ x: 0, y: 0 }, false);
+    shadow.fillStyle(0x162c24, 0.28);
+    drawOval(shadow, 13, 5, 22, 8);
+    shadow.generateTexture('player-shadow', 26, 10);
+    shadow.destroy();
+  }
 
   for (const direction of AVATAR_DIRECTIONS) {
     for (let frame = 0; frame < AVATAR_WALK_FRAME_COUNT; frame += 1) {
@@ -168,7 +171,7 @@ export function createChibiPlayerTextures(
         graphics.fillStyle(Number.parseInt(color.slice(1), 16), 1);
         graphics.fillRect(x, y, width, height);
       }
-      graphics.generateTexture(avatarTextureKey(direction, frame), AVATAR_FRAME_WIDTH, AVATAR_FRAME_HEIGHT);
+      graphics.generateTexture(avatarTextureKey(direction, frame, prefix), AVATAR_FRAME_WIDTH, AVATAR_FRAME_HEIGHT);
       graphics.destroy();
     }
   }

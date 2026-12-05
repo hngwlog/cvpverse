@@ -12,12 +12,16 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@colyseus/core": "~0.16.26",
+    "@colyseus/schema": "^3.0.76",
+    "@colyseus/ws-transport": "~0.16.5",
     "@cvpverse/shared": "workspace:*",
     "express": "5.1.0"
   },
   "devDependencies": {
     "@types/express": "5.0.3",
     "@types/node": "22.15.30",
+    "colyseus.js": "~0.16.22",
     "tsx": "4.20.3"
   }
 }

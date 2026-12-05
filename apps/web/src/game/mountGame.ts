@@ -1,3 +1,4 @@
+import { isMultiplayerMapId, MULTIPLAYER_PORTAL_PADDING, MULTIPLAYER_PORTALS } from '@cvpverse/shared';
 import Phaser from 'phaser';
 import type { PlayerAppearance } from '../playerProfile';
 import type { SeasonThemeId } from '../seasonTheme';
@@ -20,6 +21,8 @@ import {
 } from './movement';
 import { destinations, imageSources, loadMap, mapSources } from './maps';
 import type { GameMap, MapLayer, MapObject } from './mapValidator.mjs';
+import { connectMultiplayer, type MultiplayerConnection, type MultiplayerStatus } from './multiplayer';
+import { createAvatarNameplate, interpolateAvatar, MultiplayerAvatars } from './multiplayerAvatars';
 import {
   extractPortals,
   extractSeats,
@@ -82,6 +85,8 @@ type Callbacks = {
   mapId?: string;
   guestName?: string;
   playerAppearance?: PlayerAppearance;
+  multiplayer?: boolean;
+  onMultiplayerStatus?: (status: MultiplayerStatus) => void;
   onLandmark?: (name: string | null) => void;
   onRoomChange?: (room: RoomDefinition, context: RoomContext) => void;
   onInteractionChange?: (interaction: ActiveInteraction | null) => void;
@@ -122,6 +127,8 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
   let destroyed = false;
   let active = true;
   let failed = false;
+  const isMultiplayer = callbacks.multiplayer === true;
+  let multiplayer: MultiplayerConnection | undefined;
   let touch: Vector = { x: 0, y: 0 };
   const keys = new Set<string>();
   const movementKeys = new Set(['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd']);
@@ -147,16 +154,18 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     touch = { x: 0, y: 0 };
     vehicleVelocity = { x: 0, y: 0 };
     sceneHandle?.clearPath();
+    multiplayer?.stop();
   };
   const fail = (error: unknown) => {
     if (destroyed || failed) return;
     failed = true;
     active = false;
     clearInput();
+    multiplayer?.close();
     callbacks.onError(error instanceof Error ? error : new Error(String(error)));
   };
 
-  let currentMapId = callbacks.mapId ?? 'demo';
+  let currentMapId = isMultiplayer ? 'campus-cvp' : callbacks.mapId ?? 'demo';
   let currentSpawnName = 'default';
   let map: GameMap;
   try { map = loadMap(currentMapId); } catch (error) {
@@ -223,7 +232,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     targetSpawnName = 'default',
     nextContext?: Partial<RoomContext>,
   ): boolean {
-    if (destroyed || failed) return false;
+    if (destroyed || failed || isMultiplayer) return false;
     let targetDormFloor = nextContext?.dormFloor ?? currentDormFloor;
     if (targetMapId === 'room-dorm-corridor') {
       if (currentRoom.kind === 'dorm-room') {
@@ -321,7 +330,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
   }
 
   function setFloor(floor: FloorNumber) {
-    if (destroyed || failed) return;
+    if (destroyed || failed || isMultiplayer) return;
     currentFloor = floor;
     callbacks.onNotice?.(null);
     callbacks.onRoomChange?.(currentRoom, {
@@ -335,7 +344,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
   }
 
   function setDormFloor(dormFloor: DormFloorNumber) {
-    if (destroyed || failed || currentRoom.kind !== 'dorm-corridor' || dormFloor === currentDormFloor) return;
+    if (destroyed || failed || isMultiplayer || currentRoom.kind !== 'dorm-corridor' || dormFloor === currentDormFloor) return;
     const section = dormSection(dormPosition().x);
     if (dormFloor === 1 && section !== 'female') {
       enterRoom('room-community', 'from-dorm');
@@ -346,7 +355,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
   }
 
   function setClassSlot(slot: ClassSlotNumber) {
-    if (destroyed || failed) return;
+    if (destroyed || failed || isMultiplayer) return;
     currentSlot = slot;
     currentDoorId = `door-a${slot}`;
     callbacks.onNotice?.(null);
@@ -362,6 +371,13 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
 
   function triggerInteract() {
     if (destroyed || failed || !active) return;
+    if (isMultiplayer) {
+      if (nearestPrompt?.kind === 'portal') {
+        clearInput();
+        multiplayer?.interact();
+      }
+      return;
+    }
     if (sittingSeat) {
       sceneHandle?.standUp();
       return;
@@ -569,6 +585,8 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     private stallMs = 0;
     private pointerHeld = false;
     private lastDragPathMs = 0;
+    private multiplayerAvatars: MultiplayerAvatars | undefined;
+    private onlineId: string | undefined;
     constructor() { super('Campus'); }
     create() {
       try { this.createWorld(); } catch (error) { fail(error); }
@@ -590,27 +608,27 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
         this.parkedSprites.push(sprite);
       }
     }
-    private applyPlayerVisual(frame: number) {
+    private applyPlayerVisual(frame: number, position = this.position) {
       if (!this.player) return;
       const shadow = this.playerShadow as (Phaser.GameObjects.Image & { setVisible?: (v: boolean) => void }) | undefined;
       const onBridge = this.elevation === 'bridge';
-      const baseDepth = onBridge ? this.world.height + 3 : this.position.y;
+      const baseDepth = onBridge ? this.world.height + 3 : position.y;
       if (activeVehicle) {
         if (typeof shadow?.setVisible === 'function') shadow.setVisible(false);
         const plateOffset = activeVehicle.kind === 'car' ? 42 : 44;
-        this.nameplate?.setPosition(this.position.x, this.position.y - plateOffset);
+        this.nameplate?.setPosition(position.x, position.y - plateOffset);
         this.player
           .setOrigin(0.5, 0.85)
-          .setPosition(this.position.x, this.position.y)
+          .setPosition(position.x, position.y)
           .setDepth(baseDepth)
           .setTexture(vehicleTextureKey(activeVehicle.id, true, this.direction));
       } else {
         if (typeof shadow?.setVisible === 'function') shadow.setVisible(true);
-        this.playerShadow?.setPosition(this.position.x, this.position.y - 1).setDepth(onBridge ? this.world.height + 2.5 : -0.35);
-        this.nameplate?.setPosition(this.position.x, this.position.y - 40);
+        this.playerShadow?.setPosition(position.x, position.y - 1).setDepth(onBridge ? this.world.height + 2.5 : -0.35);
+        this.nameplate?.setPosition(position.x, position.y - 40);
         this.player
           .setOrigin(AVATAR_ORIGIN.x, AVATAR_ORIGIN.y)
-          .setPosition(this.position.x, this.position.y)
+          .setPosition(position.x, position.y)
           .setDepth(baseDepth)
           .setTexture(avatarTextureKey(this.direction, frame));
       }
@@ -624,6 +642,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     }
     private setMoveTarget(worldPoint: Vector) {
       if (!active || destroyed || failed) return;
+      if (isMultiplayer && multiplayer?.snapshot?.mapId !== currentMapId) return;
       if (sittingSeat) {
         sceneHandle?.standUp();
       }
@@ -674,6 +693,15 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
       }
     }
     private updateInteraction(position: Vector) {
+      if (isMultiplayer) {
+        nearestPrompt = findNearestInteraction(position, this.portals, [], 1, MULTIPLAYER_PORTAL_PADDING);
+        emitInteraction(nearestPrompt && {
+          kind: nearestPrompt.kind,
+          id: nearestPrompt.id,
+          actionLabel: nearestPrompt.actionLabel,
+        });
+        return;
+      }
       if (sittingSeat) {
         nearestPrompt = null;
         nearestVehicle = null;
@@ -745,6 +773,10 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
       this.world = { x: 0, y: 0, width: activeMap.width * 32, height: activeMap.height * 32 };
       this.grid = createCollisionGrid(this.world, getLayer(activeMap, 'Collision').objects ?? []);
       this.portals = extractPortals(getLayer(activeMap, 'Portals').objects);
+      if (isMultiplayer && isMultiplayerMapId(currentMapId)) {
+        const portalName = MULTIPLAYER_PORTALS[currentMapId];
+        this.portals = this.portals.filter(portal => portal.name === portalName);
+      }
       const interactionObjects = getLayer(activeMap, 'Interactions').objects ?? [];
       this.seats = extractSeats(interactionObjects);
       this.markers = interactionObjects;
@@ -837,18 +869,18 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
       this.player = this.add
         .image(this.position.x, this.position.y, avatarTextureKey(this.direction))
         .setOrigin(AVATAR_ORIGIN.x, AVATAR_ORIGIN.y);
-      if (callbacks.guestName && typeof this.add.text === 'function') {
+      this.nameplate = undefined;
+      if (isMultiplayer) {
+        this.onlineId = undefined;
+        this.player.setVisible(false);
+        this.playerShadow.setVisible(false);
+        const avatars = new MultiplayerAvatars(this, this.world.height + 4);
+        this.multiplayerAvatars = avatars;
+        this.events.once('shutdown', () => avatars.clear());
+      } else if (callbacks.guestName && typeof this.add.text === 'function') {
         const alias = callbacks.guestName.trim().slice(0, 18);
         if (alias) {
-          this.nameplate = this.add.text(this.position.x, this.position.y - 40, alias, {
-            fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-            fontSize: '7.5px',
-            fontStyle: 'bold',
-            color: '#ffffff',
-            backgroundColor: '#12283ab8',
-            padding: { left: 4, right: 4, top: 1, bottom: 1 },
-            resolution: 3,
-          }).setOrigin(0.5, 1).setDepth(this.world.height + 4);
+          this.nameplate = createAvatarNameplate(this, this.position, alias, this.world.height + 4);
         }
       }
       if (activeVehicle) {
@@ -1050,16 +1082,94 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
           doorId: currentDoorId,
           dormFloor: currentDormFloor,
         });
-        this.updateLandmark(this.position);
-        this.updateInteraction(this.position);
+        if (!isMultiplayer) {
+          this.updateLandmark(this.position);
+          this.updateInteraction(this.position);
+        }
         if (!notifiedInitialReady) {
           notifiedInitialReady = true;
           callbacks.onReady();
         }
       }
     }
+    private hideOnlinePlayers() {
+      if (this.onlineId) clearInput();
+      this.onlineId = undefined;
+      this.player?.setVisible(false);
+      this.playerShadow?.setVisible(false);
+      this.nameplate?.setVisible(false);
+      this.multiplayerAvatars?.clear();
+      nearestPrompt = null;
+      emitInteraction(null);
+    }
+
+    private steeringIntent(input: Vector, delta: number): Vector {
+      if (input.x || input.y) {
+        if (this.movePath.length > 0) this.clearMovePath();
+        return input;
+      }
+      let waypoint = this.movePath[0];
+      while (waypoint && Math.hypot(waypoint.x - this.position.x, waypoint.y - this.position.y) < 5) {
+        this.movePath.shift();
+        waypoint = this.movePath[0];
+      }
+      if (!waypoint || this.stallMs > 450) {
+        if (this.moveMarkerPos) this.clearMovePath();
+        return { x: 0, y: 0 };
+      }
+      const dx = waypoint.x - this.position.x;
+      const dy = waypoint.y - this.position.y;
+      const speedScale = Math.max(16, Math.hypot(dx, dy));
+      this.stallMs += delta;
+      return { x: dx / speedScale, y: dy / speedScale };
+    }
+
+    private updateOnline(time: number, delta: number, input: Vector) {
+      const snapshot = multiplayer?.snapshot;
+      const self = snapshot?.players.find(player => player.id === snapshot.selfId);
+      if (!snapshot || !self) {
+        this.hideOnlinePlayers();
+        return;
+      }
+      if (snapshot.mapId !== currentMapId) {
+        this.hideOnlinePlayers();
+        try {
+          map = loadMap(snapshot.mapId);
+        } catch (error) {
+          fail(error);
+          return;
+        }
+        currentMapId = snapshot.mapId;
+        currentRoom = getRoomDefinition(currentMapId);
+        callbacks.onLandmark?.(null);
+        sceneHandle?.reloadMap();
+        return;
+      }
+      if (sceneMap !== map || !this.player) return;
+
+      const newlyJoined = this.onlineId !== self.id;
+      if (newlyJoined) {
+        this.onlineId = self.id;
+        this.nameplate?.destroy();
+        this.nameplate = createAvatarNameplate(this, self, self.alias, this.world.height + 4);
+      }
+      if (this.position.x !== self.x || this.position.y !== self.y) this.stallMs = 0;
+      this.position = { x: self.x, y: self.y };
+      this.direction = self.direction;
+      if (active) multiplayer?.sendInput(this.steeringIntent(input, delta));
+      this.player.setVisible(true);
+      this.walkCycleMs = self.moving ? this.walkCycleMs + delta : 0;
+      const frame = Math.floor(this.walkCycleMs / 115) % AVATAR_WALK_FRAME_COUNT;
+      const position = interpolateAvatar(this.player, self, delta, newlyJoined || Boolean(callbacks.reducedMotion));
+      this.applyPlayerVisual(frame, position);
+      this.multiplayerAvatars?.update(snapshot.players, self.id, delta, Boolean(callbacks.reducedMotion));
+      this.drawMoveMarker(time);
+      this.updateLandmark(this.position);
+      this.updateInteraction(this.position);
+    }
+
     update(time: number, delta: number) {
-      if (!active || !this.player) return;
+      if (!this.player || (!active && !isMultiplayer)) return;
       this.atmosphere?.update(time, delta);
       if (this.npcs.length > 0) {
         updateNpcs(this.npcs, this.position, delta, this.grid, Boolean(callbacks.reducedMotion));
@@ -1073,6 +1183,10 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
       const seconds = Math.min(delta, 250) / 1000;
       const keyboard = { x: Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft')), y: Number(keys.has('s') || keys.has('arrowdown')) - Number(keys.has('w') || keys.has('arrowup')) };
       const input = normalize({ x: keyboard.x + touch.x, y: keyboard.y + touch.y });
+      if (isMultiplayer) {
+        this.updateOnline(time, delta, input);
+        return;
+      }
       const hasManualInput = Boolean(input.x || input.y);
       if (hasManualInput && (this.movePath.length > 0 || this.moveMarkerPos)) {
         this.clearMovePath();
@@ -1243,6 +1357,9 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     document.removeEventListener('visibilitychange', visibilityChange);
     throw error;
   }
+  if (isMultiplayer) {
+    multiplayer = connectMultiplayer(callbacks.playerAppearance, status => callbacks.onMultiplayerStatus?.(status));
+  }
   return {
     setInput(vector) {
       touch = active ? normalize(vector) : { x: 0, y: 0 };
@@ -1255,11 +1372,11 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     setActive(value) { active = value && !failed && !destroyed; if (!active) clearInput(); },
     triggerInteract,
     dismountVehicle() {
-      if (!active || destroyed || failed) return;
+      if (!active || destroyed || failed || isMultiplayer) return;
       sceneHandle?.dismount();
     },
     mountVehicle(id) {
-      if (!active || destroyed || failed) return;
+      if (!active || destroyed || failed || isMultiplayer) return;
       sceneHandle?.mountById(id);
     },
     enterRoom,
@@ -1275,6 +1392,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
       destroyed = true;
       sceneHandle = null;
       clearInput();
+      multiplayer?.close();
       resize?.disconnect();
       window.removeEventListener('keydown', keyDown);
       window.removeEventListener('keyup', keyUp);
