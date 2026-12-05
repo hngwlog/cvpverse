@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import {
-  MULTIPLAYER_MAPS, MULTIPLAYER_PORTAL_PADDING, isOpenMultiplayerPortal, isMultiplayerStair,
-  isMultiplayerMapId, isMultiplayerRecord, type MultiplayerMapId,
+  CORRIDOR_DOORS, MULTIPLAYER_MAPS, MULTIPLAYER_PORTAL_PADDING, MULTIPLAYER_ROOMS, corridorRoomId, isMultiplayerFloor, isOpenMultiplayerPortal, isMultiplayerStair,
+  isMultiplayerMapId, isMultiplayerRecord, type MultiplayerMapId, type MultiplayerLocation,
 } from '@cvpverse/shared';
 import { createCollisionGrid, isPositionOpen, type CollisionGrid, type Rect, type Vector } from '@cvpverse/shared/movement';
 
@@ -58,18 +58,47 @@ function loadPlaytestMap(id: MultiplayerMapId): PlaytestMap {
   return { grid, portals, seats, spawns };
 }
 
+export function resolveMultiplayerArrival(
+  maps: MultiplayerMaps, source: MultiplayerLocation, portal: Portal, requestedFloor?: unknown,
+) {
+  const stairs = isMultiplayerStair(portal.name);
+  if (stairs ? !isMultiplayerFloor(requestedFloor) : requestedFloor !== undefined) return;
+  let roomId: string = portal.destinationMap;
+  let spawn = portal.destinationSpawn;
+  if (source.mapId === 'room-corridor' && CORRIDOR_DOORS.includes(portal.name)) {
+    roomId = corridorRoomId(source.floor, portal.name);
+  } else if (portal.destinationMap === 'room-corridor') {
+    const floor = isMultiplayerFloor(requestedFloor) ? requestedFloor
+      : source.doorId ? source.floor : source.mapId === 'room-library' ? 2 : 1;
+    roomId = corridorRoomId(floor);
+    if (source.doorId) spawn = 'return-' + source.doorId;
+  }
+  const location = MULTIPLAYER_ROOMS.get(roomId);
+  const map = location && maps.get(location.mapId);
+  const position = map?.spawns.get(spawn);
+  if (!location || !map || !position || !isPositionOpen(position, map.grid)) return;
+  return { location, position };
+}
+
 export function loadMultiplayerMaps(): MultiplayerMaps {
   const maps = new Map(MULTIPLAYER_MAPS.map(id => [id, loadPlaytestMap(id)]));
-  for (const [id, { grid, portals, spawns }] of maps) {
-    for (const portal of portals) {
-      const destination = maps.get(portal.destinationMap);
-      const spawn = destination?.spawns.get(portal.destinationSpawn);
-      if (!destination || !spawn || !isPositionOpen(spawn, destination.grid)) {
-        throw new Error(`Invalid arrival point: ${id}/${portal.name}`);
+  for (const [id, { grid, spawns }] of maps) {
+    const initial = spawns.get('default');
+    if (!initial || !isPositionOpen(initial, grid)) throw new Error(`Invalid default spawn in ${id}`);
+  }
+  for (const source of MULTIPLAYER_ROOMS.values()) {
+    const map = maps.get(source.mapId);
+    if (!map) throw new Error(`Missing map: ${source.mapId}`);
+    for (const portal of map.portals) {
+      const floor = isMultiplayerStair(portal.name) ? source.floor : undefined;
+      if (!resolveMultiplayerArrival(maps, source, portal, floor)) {
+        throw new Error(`Invalid arrival point: ${source.id}/${portal.name}`);
       }
     }
-    const initial = spawns.get('default');
-    if (!initial || !isPositionOpen(initial, grid)) throw new Error(`Invalid M10 default spawn in ${id}`);
+  }
+  const corridor = maps.get('room-corridor');
+  for (const doorId of CORRIDOR_DOORS) {
+    if (!corridor?.portals.some(portal => portal.name === doorId)) throw new Error('Missing door: ' + doorId);
   }
   return maps;
 }

@@ -69,3 +69,7 @@ Chat lưu trong schema M11 riêng; báo cáo tái dùng hàng đợi và quyết
 ## R1 — Định tuyến realtime theo tầng
 
 R1 đăng ký sáu phòng Colyseus cố định cho sân, sảnh, ba tầng hành lang và thư viện T2. Registry chia sẻ ánh xạ tên phòng sang map/tầng; server chỉ mở danh sách cổng R1 và lấy va chạm, spawn, ghế từ Tiled. Chuyển cảnh giữ occupant nguồn trong lúc đặt chỗ; chỉ sau khi socket đích xác nhận vào phòng thì server xóa occupant nguồn trước khi phát snapshot đích. Client kiểm map trước khi kết nối, chờ snapshot đích rồi đổi cảnh; hủy chỗ chưa xác nhận nếu lỗi mà nguồn còn kết nối. Quyền nhắm moderator theo đúng phòng chứ không chỉ map. Xem [QA R1](./qa/R1.md).
+
+## R2 — Phòng nội thất dùng chung mẫu Tiled
+
+Danh tính nội thất lấy từ tầng và cửa đã vào, không lấy từ tên JSON. Client và server dùng chung quy tắc chọn mẫu; server giữ khóa phòng qua reconnect và dùng nó để định tuyến snapshot, ghế và roster. Server tạo instance khi cần từ danh sách hữu hạn, chia sẻ yêu cầu tạo cùng khóa và trả đúng spawn của cửa gốc. Báo cáo chỉ lưu loại map. Xem [QA R2](./qa/R2.md).

@@ -1157,7 +1157,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
         return;
       }
       const floor = snapshot.floor ?? (snapshot.mapId === 'room-library' ? 2 : 1);
-      if (snapshot.mapId !== currentMapId || floor !== currentFloor) {
+      if (snapshot.mapId !== currentMapId || floor !== currentFloor || snapshot.doorId !== currentDoorId) {
         this.hideOnlinePlayers();
         try {
           if (snapshot.mapId !== currentMapId) map = loadMap(snapshot.mapId);
@@ -1167,6 +1167,8 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
         }
         currentMapId = snapshot.mapId;
         currentFloor = floor;
+        currentDoorId = snapshot.doorId;
+        currentSlot = currentDoorId ? resolveCorridorDoor(currentDoorId, floor)?.classSlot ?? 1 : 1;
         nearestPrompt = null;
         emitInteraction(null);
         currentRoom = getRoomDefinition(currentMapId);

@@ -175,6 +175,30 @@ describe('guest multiplayer adapter', () => {
     expect(fetchSession).toHaveBeenCalledOnce();
   });
 
+  it('waits for the reserved classroom door, not another room that shares the map and floor', async () => {
+    vi.useFakeTimers();
+    const source = fakeRoom();
+    const classroom = fakeRoom();
+    sdk.reservations.mockResolvedValueOnce(source).mockResolvedValueOnce(classroom);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ token, reservation: campusSeat })));
+    session = connectMultiplayer(undefined, vi.fn());
+    await vi.advanceTimersByTimeAsync(0);
+    source.emit('snapshot', campusSnapshot);
+    source.emit('transfer', { reservation: {
+      ...lobbySeat, room: { ...lobbySeat.room, name: 'room-corridor-f2-door-a1' },
+    } });
+    await vi.advanceTimersByTimeAsync(0);
+    const arrival = { ...campusSnapshot, mapId: 'room-classroom', floor: 2, doorId: 'door-a2' };
+    classroom.emit('snapshot', arrival);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(session.snapshot).toBe(campusSnapshot);
+    expect(source.connection.close).not.toHaveBeenCalled();
+    classroom.emit('snapshot', { ...arrival, doorId: 'door-a1' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(session.snapshot).toMatchObject({ mapId: 'room-classroom', floor: 2, doorId: 'door-a1' });
+    expect(source.connection.close).toHaveBeenCalledOnce();
+  });
+
   it('closes a socket still awaiting admission when the player leaves online mode', async () => {
     vi.useFakeTimers();
     const openingRoom = fakeRoom();

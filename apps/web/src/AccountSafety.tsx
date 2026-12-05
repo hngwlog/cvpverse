@@ -21,6 +21,10 @@ const reportSource = {
   'room-lobby': 'Đại sảnh chính',
   'room-corridor': 'Hành lang khu học tập',
   'room-library': 'Thư viện',
+  'room-classroom': 'Phòng học mẫu',
+  'room-computer-lab': 'Phòng Tin học mẫu',
+  'room-science-lab': 'Phòng thực hành mẫu',
+  'room-lounge': 'Phòng chờ mẫu',
 
   'community-chat': 'Chat · Sân trường CVP',
 };

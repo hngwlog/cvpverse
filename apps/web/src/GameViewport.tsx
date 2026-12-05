@@ -434,7 +434,7 @@ export function GameViewport({
         <div className="room-banner-wrap">
           <div className="room-banner" role="status">
             <span>{roomHeading}</span>
-            {isCorridorSubRoom && (
+            {!multiplayer && isCorridorSubRoom && (
               <button
                 type="button"
                 className="room-nav-btn"
@@ -677,7 +677,7 @@ export function GameViewport({
               </button>
             </div>
           )}
-          {isRegularClass && (
+          {!multiplayer && isRegularClass && (
             <div className="classroom-switcher" aria-label="Chọn khối, lớp và niên khóa">
               {([1, 2, 3] as ReadonlyArray<FloorNumber>).map(floorNum => (
                 <button

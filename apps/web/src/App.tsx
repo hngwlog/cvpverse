@@ -540,7 +540,7 @@ export function App() {
         </GameViewport>
         <p className="game-disclosure">{activeRoom.genericLabel}</p>
         <p id="game-instructions" className="game-instructions">
-          {multiplayer ? 'WASD / Click / Cần cảm ứng · E qua cửa' : 'WASD / Click · E tương tác · F đỗ xe'}
+          {multiplayer ? 'WASD / Click / Cần cảm ứng · E tương tác' : 'WASD / Click · E tương tác · F đỗ xe'}
         </p>
         {fullscreenError && <p className="fullscreen-note" role="status">Trình duyệt không hỗ trợ toàn màn hình; bạn vẫn có thể chơi trong cửa sổ.</p>}
         {gamePanel && <div className="game-panel-backdrop"><div className="game-panel" ref={gamePanelRef} role="dialog" aria-modal="true" aria-labelledby="game-panel-title">
@@ -548,7 +548,7 @@ export function App() {
           {gamePanel === 'help' ? <>
             <h2 id="game-panel-title">Cùng dạo bước</h2>
             {multiplayer ? (
-              <p>Dùng <strong>WASD, phím mũi tên, click bản đồ hoặc cần cảm ứng</strong> để di chuyển. Đứng gần cửa Đại sảnh rồi bấm <strong>E</strong> hoặc chạm nút tương tác để qua cửa.</p>
+              <p>Dùng <strong>WASD, phím mũi tên, click bản đồ hoặc cần cảm ứng</strong> để di chuyển. Khi ở gần cửa, cầu thang hoặc ghế, bấm <strong>E</strong> hoặc chạm nút tương tác.</p>
             ) : (
               <p>Dùng <strong>WASD / phím mũi tên</strong> hoặc <strong>click chuột trực tiếp trên bản đồ</strong> để di chuyển, bấm <strong>E</strong> khi đứng gần cửa phòng, ghế ngồi hoặc xe trong hầm để lên lái (bấm <strong>F</strong> để đỗ xe).</p>
             )}

@@ -1,6 +1,6 @@
 import {
   ACCOUNT_CONTEXT_HEADER, SAFETY_REVOKED_CLOSE_CODE,
-  isMultiplayerRecord, MULTIPLAYER_ROOMS, isMultiplayerRoomId,
+  isMultiplayerRecord, MULTIPLAYER_ROOMS,
   type MultiplayerMapId, type MultiplayerFloor,
   isMultiplayerSeatReservation,
   isMultiplayerSnapshot,
@@ -271,8 +271,8 @@ export function connectMultiplayer(
     const { signal, dispose } = signalForAttempt();
     let destination: Room<unknown> | undefined;
     try {
-      if (!isMultiplayerRoomId(reservation.room.name)) throw new Error('Unknown destination');
-      const location = MULTIPLAYER_ROOMS[reservation.room.name];
+      const location = MULTIPLAYER_ROOMS.get(reservation.room.name);
+      if (!location) throw new Error('Unknown destination');
       options.prepareMap?.(location.mapId);
       const next = destination = await dial(client, reservation, signal);
       signal.throwIfAborted();
@@ -290,7 +290,7 @@ export function connectMultiplayer(
         }
         const unsubscribe: () => void = next.onMessage<unknown>('snapshot', data => {
           if (!isMultiplayerSnapshot(data) || data.mapId !== location.mapId
-            || (data.floor ?? location.floor) !== location.floor) return;
+            || (data.floor ?? location.floor) !== location.floor || data.doorId !== location.doorId) return;
           cleanup();
           resolve(data);
         });

@@ -8,12 +8,12 @@ import { Router, type Request } from 'express';
 import {
   ACCOUNT_CONTEXT_HEADER, SAFETY_REVOKED_CLOSE_CODE, type SafetyRelationshipAction,
   MULTIPLAYER_CAPACITY, MULTIPLAYER_JOIN_PATH, MULTIPLAYER_ROOMS, MULTIPLAYER_SESSION_PATH, MULTIPLAYER_VERSION,
-  isMovementIntent, isMultiplayerAppearance, isMultiplayerFloor, isMultiplayerRoomId, isMultiplayerStair, isMultiplayerRecord, isMultiplayerToken,
-  type MultiplayerAppearance, type MultiplayerRoomId, type MultiplayerPlayer, type MultiplayerSeatReservation,
+  isMovementIntent, isMultiplayerAppearance, isMultiplayerRecord, isMultiplayerToken,
+  type MultiplayerAppearance, type MultiplayerLocation, type MultiplayerPlayer, type MultiplayerSeatReservation,
   type MultiplayerSnapshot,
 } from '@cvpverse/shared';
 import { moveWithCollision, normalize, type Vector } from '@cvpverse/shared/movement';
-import { isNearMultiplayerPortal, loadMultiplayerMaps, type MultiplayerMaps } from './multiplayerMaps.js';
+import { isNearMultiplayerPortal, loadMultiplayerMaps, resolveMultiplayerArrival, type MultiplayerMaps } from './multiplayerMaps.js';
 
 const TICK_MS = 50;
 const SPEED = 125;
@@ -26,7 +26,7 @@ const MAX_CONNECTIONS_PER_MINUTE = 120;
 const MAX_MESSAGES_PER_SECOND = 45;
 const MAX_BUFFERED_BYTES = 128 * 1024;
 
-type Placement = { roomId: MultiplayerRoomId; position: Vector };
+type Placement = { location: MultiplayerLocation; position: Vector };
 type Pending = { placement: Placement; expiresAt: number; reservation?: MultiplayerSeatReservation; joining?: boolean };
 type Guest = {
   token: string;
@@ -69,16 +69,15 @@ type RoomOptions = {
 class PlaytestRoom extends Room<object, never, never, never> {
   private readonly occupants = new Map<string, Occupant>();
   private readonly handshakes = new Map<string, { client: Client; guest: Guest; pending: Pending }>();
-  private locationId!: MultiplayerRoomId;
-
-  private get location() { return MULTIPLAYER_ROOMS[this.locationId]; }
+  private location!: MultiplayerLocation;
   private context!: RoomOptions;
   private tickCount = 0;
 
   onCreate(options: RoomOptions) {
-    if (!isMultiplayerRoomId(this.roomName)) throw new Error('Invalid multiplayer room');
+    const location = MULTIPLAYER_ROOMS.get(this.roomName);
+    if (!location) throw new Error('Invalid multiplayer room');
     this.context = options;
-    this.locationId = this.roomName;
+    this.location = location;
     this.maxClients = MULTIPLAYER_CAPACITY;
     // Fixed, bounded rooms; empty rooms hold no occupant state.
     this.autoDispose = false;
@@ -93,7 +92,7 @@ class PlaytestRoom extends Room<object, never, never, never> {
     const guest = typeof token === 'string' ? this.context.guests.get(token) : undefined;
     const pending = guest?.pending;
     if (!guest || !this.context.valid(guest) || !pending || pending.joining || pending.expiresAt <= performance.now()
-      || pending.placement.roomId !== this.locationId || pending.reservation?.sessionId !== client.sessionId) {
+      || pending.placement.location.id !== this.location.id || pending.reservation?.sessionId !== client.sessionId) {
       throw new ServerError(ErrorCode.AUTH_FAILED, 'Phiên khách không hợp lệ.');
     }
     pending.joining = true;
@@ -113,7 +112,7 @@ class PlaytestRoom extends Room<object, never, never, never> {
       client.leave(code);
     };
     this.occupants.set(client.sessionId, {
-      guest, direction: this.locationId === 'campus-cvp' ? 'down' : 'up', moving: false,
+      guest, direction: this.location.id === 'campus-cvp' ? 'down' : 'up', moving: false,
       input: { x: 0, y: 0 }, lastSeq: -1, inputAt: 0,
       rateWindow: performance.now(), messageCount: 0,
     });
@@ -186,18 +185,11 @@ class PlaytestRoom extends Room<object, never, never, never> {
     const portal = map.portals.find(candidate => (!request || candidate.name === request.portal)
       && isNearMultiplayerPortal(current, candidate));
     if (!portal) return;
-    const stairs = isMultiplayerStair(portal.name);
-    if (stairs && !isMultiplayerFloor(request?.floor)) return;
-    if (!stairs && request?.floor !== undefined) return;
-    const { destinationMap, destinationSpawn } = portal;
-    const floor = stairs ? request?.floor : this.locationId === 'room-library' ? 2 : 1;
-    const roomId = destinationMap === 'room-corridor' ? 'room-corridor-f' + floor : destinationMap;
-    if (!isMultiplayerRoomId(roomId) || roomId === this.locationId) return;
-    const position = this.context.maps.get(destinationMap)?.spawns.get(destinationSpawn);
-    if (!position) return;
+    const arrival = resolveMultiplayerArrival(this.context.maps, this.location, portal, request?.floor);
+    if (!arrival || arrival.location.id === this.location.id) return;
 
     occupant.input = { x: 0, y: 0 };
-    const result = await this.context.reserve(occupant.guest, { roomId, position });
+    const result = await this.context.reserve(occupant.guest, arrival);
     if (this.occupants.get(client.sessionId) !== occupant || !this.canSend(client)) return;
     if ('reservation' in result) client.send('transfer', { reservation: result.reservation });
     else client.send('notice', { code: result.code });
@@ -253,7 +245,8 @@ class PlaytestRoom extends Room<object, never, never, never> {
       const occupant = this.occupants.get(client.sessionId);
       if (!occupant || !this.canSend(client)) continue;
       const snapshot: MultiplayerSnapshot = {
-        version: MULTIPLAYER_VERSION, ...this.location, selfId: occupant.guest.id,
+        version: MULTIPLAYER_VERSION, mapId: this.location.mapId, floor: this.location.floor,
+        ...(this.location.doorId ? { doorId: this.location.doorId } : {}), selfId: occupant.guest.id,
         players: players.filter(({ guest }) => this.context.canSee(occupant.guest, guest)).map(({ player }) => player),
       };
       client.send('snapshot', snapshot);
@@ -286,9 +279,10 @@ function sameOriginHost(origin: string | undefined, host: string | undefined): b
 export function createMultiplayer() {
   const maps = loadMultiplayerMaps();
   const initialPosition = maps.get('campus-cvp')?.spawns.get('default');
-  if (!initialPosition) throw new Error('Missing campus spawn');
+  const initialLocation = MULTIPLAYER_ROOMS.get('campus-cvp');
+  if (!initialPosition || !initialLocation) throw new Error('Missing campus spawn');
   const guests = new Map<string, Guest>();
-  const rooms = new Map<MultiplayerRoomId, IRoomCache>();
+  const rooms = new Map<string, Promise<IRoomCache>>();
   const attemptCounts = new Map<string, number>();
   const pendingBlocks = new Map<string, number>();
   let readAccount: ((request: Request) => Promise<RoomAccount | null>) | undefined;
@@ -347,13 +341,26 @@ export function createMultiplayer() {
 
   async function reserve(guest: Guest, placement: Placement): Promise<Admission> {
     if (!valid(guest)) return { code: 'unavailable' };
-    const room = rooms.get(placement.roomId);
-    if (!room) return { code: 'unavailable' };
-    if (room.clients >= MULTIPLAYER_CAPACITY) return { code: 'full' };
-
     const pending: Pending = { placement, expiresAt: performance.now() + SEAT_SECONDS * 1000 };
     guest.pending = pending;
+    let room: IRoomCache | undefined;
     try {
+      const id = placement.location.id;
+      let instance = rooms.get(id);
+      if (!instance) {
+        instance = matchMaker.createRoom(id, {}).catch((error: unknown) => {
+          rooms.delete(id);
+          throw error;
+        });
+        rooms.set(id, instance);
+      }
+      room = await instance;
+      if (guest.pending !== pending || !valid(guest)) throw new Error('Admission cancelled');
+      if (room.clients >= MULTIPLAYER_CAPACITY) {
+        guest.pending = undefined;
+        return { code: 'full' };
+      }
+      pending.expiresAt = performance.now() + SEAT_SECONDS * 1000;
       const { sessionId } = await matchMaker.reserveSeatFor(room, { token: guest.token });
       const reservation: MultiplayerSeatReservation = {
         sessionId,
@@ -366,7 +373,7 @@ export function createMultiplayer() {
       return { reservation };
     } catch {
       if (guest.pending === pending) guest.pending = undefined;
-      return { code: room.clients >= MULTIPLAYER_CAPACITY ? 'full' : 'unavailable' };
+      return { code: room && room.clients >= MULTIPLAYER_CAPACITY ? 'full' : 'unavailable' };
     }
   }
 
@@ -418,7 +425,7 @@ export function createMultiplayer() {
       ...(account ? { account, safety: account.state } : {}),
       checkedAt: performance.now(), blocks: new Set(), mutes: new Set(), knownTargets: new Map(),
       alias: `Khách ${id.slice(0, 8).toUpperCase()}`, appearance: body.appearance,
-      placement: { roomId: 'campus-cvp', position: initialPosition }, disconnectedAt: performance.now(),
+      placement: { location: initialLocation, position: initialPosition }, disconnectedAt: performance.now(),
     };
     guests.set(token, guest);
     const result = await reserve(guest, guest.placement);
@@ -475,8 +482,7 @@ export function createMultiplayer() {
         verifyClient: ({ origin, req }: { origin?: string; req: IncomingMessage }) => sameOriginHost(origin, req.headers.host),
       }),
     });
-    const roomIds = Object.keys(MULTIPLAYER_ROOMS).filter(isMultiplayerRoomId);
-    for (const roomId of roomIds) gameServer.define(roomId, PlaytestRoom, { maps, guests, reserve, valid, canSee });
+    for (const roomId of MULTIPLAYER_ROOMS.keys()) gameServer.define(roomId, PlaytestRoom, { maps, guests, reserve, valid, canSee });
     const cleanupTimer = setInterval(pruneGuests, 30_000).unref();
     gameServer.onShutdown(() => {
       clearInterval(cleanupTimer);
@@ -487,7 +493,6 @@ export function createMultiplayer() {
     return {
       async listen(port: number, host: string) {
         await gameServer.listen(port, host);
-        for (const roomId of roomIds) rooms.set(roomId, await matchMaker.createRoom(roomId, {}));
       },
       shutdown: () => gameServer.gracefullyShutdown(false),
     };
@@ -537,7 +542,7 @@ export function createMultiplayer() {
     if (undo) return peer.knownTargets.get(id);
     for (const target of guests.values()) {
       if (target.id === id && target.subject !== peer.subject && target.detach && valid(target)
-        && target.placement.roomId === peer.placement.roomId && canTarget(peer, target)) {
+        && target.placement.location.id === peer.placement.location.id && canTarget(peer, target)) {
         return target;
       }
     }

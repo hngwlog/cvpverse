@@ -409,8 +409,29 @@ describe('game scene lifecycle', () => {
     expect(onRoomChange).toHaveBeenLastCalledWith(
       expect.objectContaining({ mapId: 'room-corridor' }), expect.objectContaining({ floor: 3 }),
     );
-    mock.onlineSnapshot = null;
+    const classroomSelf = { ...self, x: 108, y: 176 };
+    mock.onlineSnapshot = { ...snapshot, mapId: 'room-classroom', floor: 3, doorId: 'door-a1', players: [classroomSelf, peer] };
     thirdFloor.update(260, 16);
+    const classroom = campus();
+    classroom.create();
+    classroom.update(276, 16);
+    expect(onRoomChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ mapId: 'room-classroom' }),
+      expect.objectContaining({ floor: 3, doorId: 'door-a1', slot: 1 }),
+    );
+    mock.imageDestroy.mockClear();
+    mock.onlineSnapshot = { ...mock.onlineSnapshot, doorId: 'door-a2', players: [classroomSelf] };
+    classroom.update(292, 16);
+    expect(mock.imageDestroy).toHaveBeenCalledWith('peer-2222222222222222-up-0');
+    const nextClassroom = campus();
+    nextClassroom.create();
+    nextClassroom.update(308, 16);
+    expect(onRoomChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ mapId: 'room-classroom' }),
+      expect.objectContaining({ floor: 3, doorId: 'door-a2', slot: 2 }),
+    );
+    mock.onlineSnapshot = null;
+    nextClassroom.update(324, 16);
     expect(mock.stop).toHaveBeenCalled();
     expect(onError).not.toHaveBeenCalled();
     handle.destroy();

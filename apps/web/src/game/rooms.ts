@@ -1,3 +1,4 @@
+import { corridorDoorMap, type CorridorInterior } from '@cvpverse/shared';
 import type { MapObject } from './mapValidator.mjs';
 import type { Vector } from './movement';
 
@@ -63,7 +64,7 @@ export interface ResolvedClassroomInfo extends CvpClassSpec {
 
 export interface ResolvedDoorDestination {
   doorId: string;
-  targetMap: 'room-classroom' | 'room-computer-lab' | 'room-science-lab' | 'room-lounge';
+  targetMap: CorridorInterior;
   plaqueText: string;
   roomTitle: string;
   roomSubtitle: string;
@@ -343,6 +344,9 @@ export function getClassroomInfo(floor: FloorNumber, slot: ClassSlotNumber): Res
 
 /** Single source of truth for EVERY corridor door (A1-A15, Empty, Teams, IT Labs, Bridge IT, Science Labs, Lounge). */
 export function resolveCorridorDoor(doorId: string, floor: FloorNumber): ResolvedDoorDestination | null {
+  const targetMap = corridorDoorMap(doorId, floor);
+  if (!targetMap) return null;
+
   // 1. Specialized classrooms A1..A15
   const classMatch = /^door-a(\d+)$/.exec(doorId);
   if (classMatch) {
@@ -353,7 +357,7 @@ export function resolveCorridorDoor(doorId: string, floor: FloorNumber): Resolve
       const posLabel = info.branch === 'north' ? 'Trên sảnh chính' : 'Dưới sảnh chính';
       return {
         doorId,
-        targetMap: 'room-classroom',
+        targetMap,
         plaqueText: info.plaqueText,
         roomTitle: `${info.code} · ${info.subject}`,
         roomSubtitle: `Dãy ${info.wing} (${posLabel}) · ${floorLabel(floor)}`,
@@ -368,7 +372,7 @@ export function resolveCorridorDoor(doorId: string, floor: FloorNumber): Resolve
   if (doorId === 'door-empty') {
     return {
       doorId,
-      targetMap: 'room-classroom',
+      targetMap,
       plaqueText: 'Phòng trống',
       roomTitle: `Phòng trống · Dãy 1 (${floorLabel(floor)})`,
       roomSubtitle: 'Dãy 1 (Dưới sảnh chính, cạnh phòng A4) · Phòng dự phòng',
@@ -382,7 +386,7 @@ export function resolveCorridorDoor(doorId: string, floor: FloorNumber): Resolve
     if (floor === 1) {
       return {
         doorId,
-        targetMap: 'room-classroom',
+        targetMap,
         plaqueText: 'ĐT Vật lý',
         roomTitle: 'Phòng Đội tuyển Vật lý · Tầng 1',
         roomSubtitle: 'Dãy 3 (Dưới sảnh chính) · Không gian bồi dưỡng đội tuyển',
@@ -393,7 +397,7 @@ export function resolveCorridorDoor(doorId: string, floor: FloorNumber): Resolve
     if (floor === 2) {
       return {
         doorId,
-        targetMap: 'room-computer-lab',
+        targetMap,
         plaqueText: 'Tin học 1',
         roomTitle: 'Phòng Tin học 1 · Tầng 2',
         roomSubtitle: 'Dãy 3 (Dưới sảnh chính) · Phòng máy tính thực hành',
@@ -403,7 +407,7 @@ export function resolveCorridorDoor(doorId: string, floor: FloorNumber): Resolve
     }
     return {
       doorId,
-      targetMap: 'room-computer-lab',
+      targetMap,
       plaqueText: 'ĐT Tin học',
       roomTitle: 'Phòng Đội tuyển Tin học · Tầng 3',
       roomSubtitle: 'Dãy 3 (Dưới sảnh chính) · Không gian luyện thi đội tuyển Tin',
@@ -416,7 +420,7 @@ export function resolveCorridorDoor(doorId: string, floor: FloorNumber): Resolve
     if (floor === 1) {
       return {
         doorId,
-        targetMap: 'room-classroom',
+        targetMap,
         plaqueText: 'ĐT Toán',
         roomTitle: 'Phòng Đội tuyển Toán · Tầng 1',
         roomSubtitle: 'Dãy 3 (Dưới sảnh chính) · Không gian bồi dưỡng đội tuyển',
@@ -427,7 +431,7 @@ export function resolveCorridorDoor(doorId: string, floor: FloorNumber): Resolve
     if (floor === 2) {
       return {
         doorId,
-        targetMap: 'room-computer-lab',
+        targetMap,
         plaqueText: 'Tin học 2',
         roomTitle: 'Phòng Tin học 2 · Tầng 2',
         roomSubtitle: 'Dãy 3 (Dưới sảnh chính) · Phòng máy tính thực hành',
@@ -437,7 +441,7 @@ export function resolveCorridorDoor(doorId: string, floor: FloorNumber): Resolve
     }
     return {
       doorId,
-      targetMap: 'room-lounge',
+      targetMap,
       plaqueText: 'Phòng chờ',
       roomTitle: 'Phòng chờ · Tầng 3 (Dãy 3)',
       roomSubtitle: 'Không gian nghỉ ngơi & trao đổi cạnh phòng Đội tuyển Tin',
@@ -450,7 +454,7 @@ export function resolveCorridorDoor(doorId: string, floor: FloorNumber): Resolve
   if (doorId === 'door-bridge-it') {
     return {
       doorId,
-      targetMap: 'room-computer-lab',
+      targetMap,
       plaqueText: `Tin học (Nối 3–4)`,
       roomTitle: `Phòng Tin học · Nối Dãy 3–4 (Tầng ${floor})`,
       roomSubtitle: `Khối nối giữa Dãy 3 & Dãy 4 · Phòng máy tính Tầng ${floor}`,
@@ -464,7 +468,7 @@ export function resolveCorridorDoor(doorId: string, floor: FloorNumber): Resolve
   if (lab) {
     return {
       doorId,
-      targetMap: 'room-science-lab',
+      targetMap,
       plaqueText: lab.plaque,
       roomTitle: `${lab.title} · Tầng ${floor}`,
       roomSubtitle: `${lab.zone} · Tầng ${floor}`,

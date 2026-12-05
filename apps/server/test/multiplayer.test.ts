@@ -199,37 +199,37 @@ describe('M10 guest rooms over HTTP and WebSocket', () => {
     }
   }, 15_000);
 
+  const stagedMaps = loadMultiplayerMaps();
+  let seq = 0;
+  async function walk(client: TestRoom, goal: Vector) {
+    const snapshot = client.read();
+    const start = self(snapshot);
+    const map = snapshot && stagedMaps.get(snapshot.mapId);
+    if (!start || !map) throw new Error('Missing starting snapshot or map');
+    const path = findPath(start, goal, map.grid);
+    if (!path.length) throw new Error('Missing path to ' + JSON.stringify(goal));
+    for (const point of path) {
+      await vi.waitFor(() => {
+        const current = self(client.read());
+        if (!current) throw new Error('Snapshot unavailable');
+        const x = point.x - current.x;
+        const y = point.y - current.y;
+        const distance = Math.hypot(x, y);
+        if (distance <= 8) return;
+        client.room.send('intent', { seq: ++seq, x: x / distance, y: y / distance });
+        throw new Error('Walking to ' + JSON.stringify(point));
+      }, { timeout: 7000, interval: 50 });
+    }
+    client.room.send('intent', { seq: ++seq, x: 0, y: 0 });
+  }
+
+  async function transfer(client: TestRoom, portal: string, floor?: 1 | 2 | 3) {
+    const reservation = nextTransfer(client.room);
+    client.room.send('interact', floor ? { portal, floor } : { portal });
+    return reservation;
+  }
+
   it('isolates corridor floors, arbitrates a seat, and lets the source continue after a cancelled transfer', async () => {
-    const stagedMaps = loadMultiplayerMaps();
-    let seq = 0;
-    async function walk(client: TestRoom, goal: Vector) {
-      const snapshot = client.read();
-      const start = self(snapshot);
-      const map = snapshot && stagedMaps.get(snapshot.mapId);
-      if (!start || !map) throw new Error('Missing starting snapshot or map');
-      const path = findPath(start, goal, map.grid);
-      if (!path.length) throw new Error('Missing path to ' + JSON.stringify(goal));
-      for (const point of path) {
-        await vi.waitFor(() => {
-          const current = self(client.read());
-          if (!current) throw new Error('Snapshot unavailable');
-          const x = point.x - current.x;
-          const y = point.y - current.y;
-          const distance = Math.hypot(x, y);
-          if (distance <= 8) return;
-          client.room.send('intent', { seq: ++seq, x: x / distance, y: y / distance });
-          throw new Error('Walking to ' + JSON.stringify(point));
-        }, { timeout: 7000, interval: 50 });
-      }
-      client.room.send('intent', { seq: ++seq, x: 0, y: 0 });
-    }
-
-    async function transfer(client: TestRoom, portal: string, floor?: 1 | 2 | 3) {
-      const reservation = nextTransfer(client.room);
-      client.room.send('interact', floor ? { portal, floor } : { portal });
-      return reservation;
-    }
-
     const a = await connect((await admission()).seat);
     const b = await connect((await admission()).seat);
     await Promise.all([readSnapshot(a, 2), readSnapshot(b, 2)]);
@@ -282,6 +282,57 @@ describe('M10 guest rooms over HTTP and WebSocket', () => {
     expect(await readSnapshot(corridorAgain, 3)).toMatchObject({ mapId: 'room-corridor', floor: 2 });
     const roundTrip = await connect(await transfer(corridorAgain, 'corridor-to-library'));
     expect(await readSnapshot(roundTrip, 1)).toMatchObject({ mapId: 'room-library', floor: 2 });
+  }, 40_000);
+
+  it('isolates identical classroom maps by door, rejoins the same room and exits to the original door', async () => {
+    async function toCorridor(seat: MultiplayerSeatReservation) {
+      const campus = await connect(seat);
+      await vi.waitFor(() => expect(campus.read()?.mapId).toBe('campus-cvp'));
+      await walk(campus, { x: 1092, y: 1696 });
+      const lobby = await connect(await transfer(campus, 'portal-lobby'));
+      await vi.waitFor(() => expect(lobby.read()?.mapId).toBe('room-lobby'));
+      await walk(lobby, { x: 512, y: 140 });
+      const library = await connect(await transfer(lobby, 'lobby-to-library'));
+      await vi.waitFor(() => expect(library.read()?.mapId).toBe('room-library'));
+      await walk(library, { x: 104, y: 282 });
+      return connect(await transfer(library, 'exit-corridor'));
+    }
+
+    const a = await admission();
+    const b = await admission();
+    const [corridorA, corridorB] = await Promise.all([toCorridor(a.seat), toCorridor(b.seat)]);
+    await Promise.all([readSnapshot(corridorA, 2), readSnapshot(corridorB, 2)]);
+    for (const point of [{ x: 1004, y: 652 }, { x: 1128, y: 652 }, { x: 1128, y: 492 }]) {
+      await Promise.all([walk(corridorA, point), walk(corridorB, point)]);
+    }
+    const aId = corridorA.read()?.selfId;
+    const roomA = await connect(await transfer(corridorA, 'door-a1'));
+    const aSnapshot = await readSnapshot(roomA, 1);
+    expect(aSnapshot).toMatchObject({ selfId: aId, mapId: 'room-classroom', floor: 2, doorId: 'door-a1' });
+    await walk(corridorB, { x: 1128, y: 332 });
+    const roomB = await connect(await transfer(corridorB, 'door-a2'));
+    expect(await readSnapshot(roomB, 1)).toMatchObject({ mapId: 'room-classroom', floor: 2, doorId: 'door-a2' });
+    expect((await readSnapshot(roomA, 1)).players.map(player => player.id)).toEqual([aId]);
+
+    const returned = await connect(await transfer(roomB, 'exit-corridor-front'));
+    expect(self(await readSnapshot(returned, 1))).toMatchObject({ x: 1128, y: 332 });
+    await walk(returned, { x: 1128, y: 492 });
+    const both = await connect(await transfer(returned, 'door-a1'));
+    await readSnapshot(both, 2);
+
+    roomA.room.connection.close(1000);
+    await readSnapshot(both, 1);
+    const resume = await post(MULTIPLAYER_JOIN_PATH, { version: MULTIPLAYER_VERSION, token: a.token });
+    const body: unknown = await resume.json();
+    if (!isMultiplayerRecord(body) || !isMultiplayerSeatReservation(body.reservation)) throw new Error('Missing resume seat');
+    const recovered = await connect(body.reservation);
+    expect(await readSnapshot(recovered, 2)).toMatchObject({ selfId: aId, floor: 2, doorId: 'door-a1' });
+    await walk(recovered, { x: 108, y: 400 });
+    const rearExit = await connect(await transfer(recovered, 'exit-corridor-rear'));
+    const hall = await readSnapshot(rearExit, 1);
+    expect(hall).toMatchObject({ mapId: 'room-corridor', floor: 2 });
+    expect(hall.doorId).toBeUndefined();
+    expect(self(hall)).toMatchObject({ x: 1128, y: 492 });
   }, 40_000);
 
   it('caps concurrent seats, keeps HTTP healthy, releases disconnected slots and drops message floods', async () => {

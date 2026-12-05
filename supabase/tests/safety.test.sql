@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(42);
+select plan(46);
 
 insert into auth.users (id, aud, role) values
   ('51000000-0000-4000-8000-000000000001', 'authenticated', 'authenticated'),
@@ -152,6 +152,11 @@ select is(public.cvp_safety('report', null,
 select is(public.cvp_safety('report', null,
   '{"reporter":"guest:3333333333333333","subject":"guest:2222222222222222","reason":"spam","mapId":"room-dorm-room","targetAlias":"Khách 22222222"}'),
   '{"error":"invalid"}'::jsonb, 'unreleased maps remain rejected');
+select is(public.cvp_safety('report', null,
+  jsonb_build_object('reporter', 'guest:4444444444444444', 'subject', 'guest:2222222222222222',
+    'reason', 'spam', 'mapId', source, 'targetAlias', 'Khách 22222222')),
+  '{"ok":true}'::jsonb, 'R2 source is accepted: ' || source)
+  from unnest(array['room-classroom', 'room-computer-lab', 'room-science-lab', 'room-lounge']) as maps(source);
 
 reset role;
 select * from finish();
