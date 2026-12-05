@@ -1,4 +1,4 @@
-import { MULTIPLAYER_JOIN_PATH, MULTIPLAYER_SESSION_PATH, type MultiplayerSnapshot } from '@cvpverse/shared';
+import { ACCOUNT_CONTEXT_HEADER, MULTIPLAYER_JOIN_PATH, MULTIPLAYER_SESSION_PATH, type MultiplayerSnapshot } from '@cvpverse/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_APPEARANCE } from '../playerProfile';
 import { connectMultiplayer, type MultiplayerConnection } from './multiplayer';
@@ -41,7 +41,7 @@ const campusSnapshot: MultiplayerSnapshot = {
 
 function fakeRoom() {
   const handlers = new Map<string, (data: unknown) => void>();
-  let leave: (() => void) | undefined;
+  let leave: ((code?: number) => void) | undefined;
   const connection = {
     isOpen: true,
     close: vi.fn(() => {
@@ -52,12 +52,12 @@ function fakeRoom() {
   return {
     connection,
     onMessage: (type: string, handler: (data: unknown) => void) => handlers.set(type, handler),
-    onLeave: (handler: () => void) => { leave = handler; },
+    onLeave: (handler: (code?: number) => void) => { leave = handler; },
     send: vi.fn(),
     emit: (type: string, data: unknown) => handlers.get(type)?.(data),
-    disconnect() {
+    disconnect(code?: number) {
       connection.isOpen = false;
-      leave?.();
+      leave?.(code);
     },
   };
 }
@@ -163,5 +163,66 @@ describe('guest multiplayer adapter', () => {
     expect(openingRoom.connection.close).toHaveBeenCalled();
     expect(fetchSession).toHaveBeenCalledOnce();
     expect(status).toHaveBeenCalledOnce();
+  });
+
+  it('uses the M09 context for account admission and moderation, and never retries a revoked socket', async () => {
+    vi.useFakeTimers();
+    const accountId = '00000000-0000-0000-0000-000000000001';
+    const room = fakeRoom();
+    const peer = { ...self, id: '2222222222222222', alias: 'Khách 22222222' };
+    sdk.reservations.mockResolvedValueOnce(room);
+    const fetchSession = vi.fn()
+      .mockResolvedValueOnce(Response.json({ token, reservation: campusSeat }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', fetchSession);
+    const status = vi.fn();
+    const onRoster = vi.fn();
+    session = connectMultiplayer(DEFAULT_APPEARANCE, status, { accountId, onRoster });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetchSession).toHaveBeenCalledWith(MULTIPLAYER_SESSION_PATH, expect.objectContaining({
+      credentials: 'same-origin', headers: expect.objectContaining({ [ACCOUNT_CONTEXT_HEADER]: accountId }),
+    }));
+    room.emit('snapshot', { ...campusSnapshot, players: [self, peer] });
+    room.emit('snapshot', { ...campusSnapshot, players: [self, { ...peer, x: peer.x + 10 }] });
+    expect(onRoster).toHaveBeenCalledOnce();
+    expect(onRoster).toHaveBeenCalledWith({ session: expect.any(Symbol), targets: [{ id: peer.id, alias: peer.alias }] });
+
+    await session.submitSafety(peer.id, { action: 'report', reason: 'harassment' });
+    expect(fetchSession).toHaveBeenLastCalledWith('/api/safety/room', expect.objectContaining({
+      credentials: 'same-origin',
+      body: JSON.stringify({ token, target: peer.id, action: 'report', reason: 'harassment' }),
+    }));
+    expect(new Headers(fetchSession.mock.calls[1]?.[1]?.headers).get(ACCOUNT_CONTEXT_HEADER)).toBe(accountId);
+
+    room.disconnect(4003);
+    expect(onRoster).toHaveBeenLastCalledWith(null);
+    expect(session.snapshot).toBe(null);
+    expect(status).toHaveBeenLastCalledWith({ message: expect.stringContaining('không còn quyền truy cập'), peers: 0 });
+    await expect(session.submitSafety(peer.id, { action: 'block' })).rejects.toThrow('Không còn kết nối');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(fetchSession).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not reconnect a revoked guest if revocation races a room transfer', async () => {
+    vi.useFakeTimers();
+    const campus = fakeRoom();
+    const lobby = fakeRoom();
+    let finishTransfer: (room: ReturnType<typeof fakeRoom>) => void = () => undefined;
+    sdk.reservations.mockResolvedValueOnce(campus).mockImplementationOnce(() => new Promise(resolve => {
+      finishTransfer = resolve;
+    }));
+    const fetchSession = vi.fn().mockResolvedValueOnce(Response.json({ token, reservation: campusSeat }));
+    vi.stubGlobal('fetch', fetchSession);
+    const status = vi.fn();
+    session = connectMultiplayer(DEFAULT_APPEARANCE, status);
+    await vi.advanceTimersByTimeAsync(0);
+    campus.emit('snapshot', campusSnapshot);
+    campus.emit('transfer', { reservation: lobbySeat });
+    campus.disconnect(4003);
+    finishTransfer(lobby);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(lobby.connection.close).toHaveBeenCalledOnce();
+    expect(fetchSession).toHaveBeenCalledOnce();
+    expect(status).toHaveBeenLastCalledWith({ message: expect.stringContaining('không còn quyền truy cập'), peers: 0 });
   });
 });

@@ -13,6 +13,7 @@ import {
   type SessionResponse,
 } from '@cvpverse/shared';
 import type { SupabaseAuthOptions } from './config.js';
+import { readSafetyState, type SafetyState, type SafetyStore } from './safety.js';
 import { SupabaseAuth, type Credentials } from './supabaseAuth.js';
 
 const SESSION_LIFETIME_MS = 14 * 24 * 60 * 60 * 1_000;
@@ -24,11 +25,19 @@ const guest: SessionResponse = { user: null };
 interface Session {
   userId: string;
   credentials: Credentials;
+  revision: number;
   refresh?: Promise<Credentials | null>;
   expiresAt: number;
 }
 
-type ValidatedSession = Pick<Session, 'userId' | 'credentials'>;
+type ValidatedSession = Pick<Session, 'userId' | 'credentials' | 'revision'>;
+export interface RoomAccount {
+  userId: string;
+  revision: number;
+  state: SafetyState;
+  active: () => boolean;
+  revalidate: () => Promise<SafetyState | null>;
+}
 
 function readCookie(request: Request, name: string): string | undefined {
   const prefix = `${name}=`;
@@ -45,6 +54,7 @@ export function registerAccountRoutes(
   app: Express,
   config: SupabaseAuthOptions,
   allowWrite: (key: string) => boolean,
+  safety?: SafetyStore,
 ) {
   const auth = new SupabaseAuth(config);
   // OAuth credentials never cross the browser boundary. A process restart requires sign-in again.
@@ -88,19 +98,45 @@ export function registerAccountRoutes(
     }
   }
 
-  async function readSession(request: Request): Promise<ValidatedSession | null> {
-    const token = readCookie(request, sessionCookie);
-    if (!token) return null;
-    const session = sessions.get(token);
-    if (session && session.expiresAt > Date.now()) {
-      const credentials = await validateSession(session);
-      if (credentials && sessions.get(token) === session) {
-        return { userId: session.userId, credentials };
-      }
+  async function validated(token: string, session: Session) {
+    const active = () => sessions.get(token) === session && session.expiresAt > Date.now();
+    if (!active()) {
+      sessions.delete(token);
+      return null;
     }
+    const credentials = await validateSession(session);
+    const state = credentials && safety ? await readSafetyState(safety, session.userId) : null;
+    if (!credentials || (safety && (!state || state.banned || state.revision !== session.revision)) || !active()) {
+      sessions.delete(token);
+      return null;
+    }
+    return { userId: session.userId, credentials, revision: session.revision, state, active };
+  }
 
-    sessions.delete(token);
-    return null;
+  async function readSession(request: Request) {
+    const token = readCookie(request, sessionCookie);
+    const session = token && sessions.get(token);
+    return token && session ? validated(token, session) : null;
+  }
+
+  async function roomAccount(request: Request): Promise<RoomAccount | null> {
+    const token = readCookie(request, sessionCookie);
+    const session = token && sessions.get(token);
+    if (!token || !session || request.get(ACCOUNT_CONTEXT_HEADER) !== session.userId) return null;
+    const result = await validated(token, session);
+    if (!result?.state) return null;
+    return {
+      userId: result.userId, revision: result.revision, state: result.state, active: result.active,
+      revalidate: async () => (await validated(token, session))?.state ?? null,
+    };
+  }
+
+  function revoke(userId: string, revision: number) {
+    for (const [token, session] of sessions) {
+      if (session.userId !== userId || session.revision >= revision) continue;
+      sessions.delete(token);
+      void revokeAtProvider(session);
+    }
   }
 
   async function validateSession(session: Session): Promise<Credentials | null> {
@@ -158,6 +194,12 @@ export function registerAccountRoutes(
         response.redirect(303, failureUrl);
         return;
       }
+      const state = safety && await readSafetyState(safety, userId);
+      if (safety && (!state || state.banned)) {
+        void auth.logout(credentials.accessToken).catch(() => {});
+        response.redirect(303, failureUrl);
+        return;
+      }
       for (const [token, session] of sessions) {
         if (session.expiresAt <= Date.now()) sessions.delete(token);
       }
@@ -169,7 +211,7 @@ export function registerAccountRoutes(
         return;
       }
       const token = randomBytes(32).toString('base64url');
-      sessions.set(token, { userId, credentials, expiresAt: Date.now() + SESSION_LIFETIME_MS });
+      sessions.set(token, { userId, credentials, revision: state ? state.revision : 0, expiresAt: Date.now() + SESSION_LIFETIME_MS });
       response.cookie(sessionCookie, token, { ...cookieOptions, maxAge: SESSION_LIFETIME_MS });
       response.redirect(303, new URL('/?auth=success', config.webOrigin).href);
     } catch {
@@ -237,4 +279,5 @@ export function registerAccountRoutes(
 
   app.put(ACCOUNT_PROFILE_PATH, saveProfile(false));
   app.post(ACCOUNT_PROFILE_IMPORT_PATH, saveProfile(true));
+  return { readSession, roomAccount, revoke };
 }

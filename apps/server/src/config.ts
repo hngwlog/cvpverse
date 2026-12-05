@@ -24,6 +24,7 @@ export interface CloudServerOptions {
 
 export type ServerAppOptions = AuthServerOptions & CloudServerOptions & {
   supabaseAuth: SupabaseAuthOptions | null;
+  safetyHelpUrl?: string;
 };
 
 export function readConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
@@ -151,4 +152,27 @@ export function readCloudOptions(env: NodeJS.ProcessEnv = process.env): CloudSer
   const trustProxy = readBooleanFlag(env.TRUST_PROXY, 'TRUST_PROXY', false);
   const cookieSecure = readBooleanFlag(env.COOKIE_SECURE, 'COOKIE_SECURE', isProd);
   return { allowedOrigins, trustProxy, cookieSecure };
+}
+
+export function readSafetyOptions(env: NodeJS.ProcessEnv = process.env) {
+  const key = env.CVP_SAFETY_SERVICE_KEY?.trim();
+  if (key && !/^sb_secret_[\w-]+$/.test(key)) {
+    let payload: unknown;
+    try {
+      const [, encoded] = key.split('.');
+      if (!encoded || !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(key)) throw new Error();
+      payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
+    } catch {
+      throw new Error('CVP_SAFETY_SERVICE_KEY must be a server-only Supabase key');
+    }
+    if (typeof payload !== 'object' || payload === null || !('role' in payload) || payload.role !== 'service_role') {
+      throw new Error('CVP_SAFETY_SERVICE_KEY must be a server-only Supabase key');
+    }
+  }
+  const help = readOptionalUrl(env.CVP_SAFETY_HELP_URL, 'CVP_SAFETY_HELP_URL');
+  if (help) {
+    const url = new URL(help);
+    if (url.username || url.password) throw new Error('CVP_SAFETY_HELP_URL must not include credentials');
+  }
+  return { key, help: help ?? undefined };
 }

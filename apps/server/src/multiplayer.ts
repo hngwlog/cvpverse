@@ -2,8 +2,11 @@ import { randomBytes } from 'node:crypto';
 import type { IncomingMessage, Server as HttpServer } from 'node:http';
 import { ClientState, ErrorCode, Room, Server, ServerError, matchMaker, type Client, type IRoomCache } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
-import { Router } from 'express';
+import type { RoomAccount } from './accountRoutes.js';
+import type { SafetyState } from './safety.js';
+import { Router, type Request } from 'express';
 import {
+  ACCOUNT_CONTEXT_HEADER, SAFETY_REVOKED_CLOSE_CODE, type SafetyRelationshipAction,
   MULTIPLAYER_CAPACITY, MULTIPLAYER_JOIN_PATH, MULTIPLAYER_MAPS, MULTIPLAYER_SESSION_PATH, MULTIPLAYER_VERSION,
   isMovementIntent, isMultiplayerAppearance, isMultiplayerMapId, isMultiplayerRecord, isMultiplayerToken,
   type MultiplayerAppearance, type MultiplayerMapId, type MultiplayerPlayer, type MultiplayerSeatReservation,
@@ -27,13 +30,21 @@ type Placement = { mapId: MultiplayerMapId; position: Vector };
 type Pending = { placement: Placement; expiresAt: number; reservation?: MultiplayerSeatReservation; joining?: boolean };
 type Guest = {
   token: string;
+  subject: string;
+  account?: RoomAccount;
+  safety?: SafetyState;
+  checkedAt: number;
+  safetyCheck?: Promise<void>;
+  blocks: Set<string>;
+  mutes: Set<string>;
+  knownTargets: Map<string, { subject: string; alias: string }>;
   id: string;
   alias: string;
   appearance: MultiplayerAppearance;
   placement: Placement;
   disconnectedAt: number;
   pending?: Pending;
-  detach?: () => void;
+  detach?: (code?: number) => void;
 };
 type Occupant = {
   guest: Guest;
@@ -49,6 +60,8 @@ type Admission = { reservation: MultiplayerSeatReservation } | { code: 'full' | 
 type RoomOptions = {
   maps: MultiplayerMaps;
   guests: Map<string, Guest>;
+  valid: (guest: Guest) => boolean;
+  canSee: (viewer: Guest, peer: Guest) => boolean;
   reserve: (guest: Guest, placement: Placement) => Promise<Admission>;
 };
 
@@ -76,7 +89,7 @@ class PlaytestRoom extends Room<object, never, never, never> {
     const token = isMultiplayerRecord(options) ? options.token : undefined;
     const guest = typeof token === 'string' ? this.context.guests.get(token) : undefined;
     const pending = guest?.pending;
-    if (!guest || !pending || pending.joining || pending.expiresAt <= performance.now()
+    if (!guest || !this.context.valid(guest) || !pending || pending.joining || pending.expiresAt <= performance.now()
       || pending.placement.mapId !== this.mapId || pending.reservation?.sessionId !== client.sessionId) {
       throw new ServerError(ErrorCode.AUTH_FAILED, 'Phiên khách không hợp lệ.');
     }
@@ -92,9 +105,9 @@ class PlaytestRoom extends Room<object, never, never, never> {
     guest.detach?.();
     guest.pending = undefined;
     guest.placement = pending.placement;
-    guest.detach = () => {
+    guest.detach = (code = 4001) => {
       this.onLeave(client);
-      client.leave(4001);
+      client.leave(code);
     };
     this.occupants.set(client.sessionId, {
       guest, direction: this.mapId === 'campus-cvp' ? 'down' : 'up', moving: false,
@@ -119,7 +132,7 @@ class PlaytestRoom extends Room<object, never, never, never> {
   private receive(client: Client, type: string | number, payload: unknown) {
     if (client.state !== ClientState.JOINED) return;
     const occupant = this.occupants.get(client.sessionId);
-    if (!occupant) return;
+    if (!occupant || !this.context.valid(occupant.guest)) return;
     const now = performance.now();
     if (now >= occupant.rateWindow + 1000) {
       occupant.rateWindow = now;
@@ -170,9 +183,10 @@ class PlaytestRoom extends Room<object, never, never, never> {
   private tick() {
     const now = performance.now();
     for (const { client, guest, pending } of this.handshakes.values()) {
-      if (guest.pending !== pending || pending.expiresAt <= now) {
+      const authorized = this.context.valid(guest);
+      if (!authorized || guest.pending !== pending || pending.expiresAt <= now) {
         this.onLeave(client);
-        client.leave(1008);
+        client.leave(authorized ? 1008 : SAFETY_REVOKED_CLOSE_CODE);
       } else if (client.state === ClientState.JOINED) {
         this.completeJoin(client, guest, pending);
       }
@@ -181,6 +195,7 @@ class PlaytestRoom extends Room<object, never, never, never> {
     if (!map || this.occupants.size === 0) return;
 
     for (const occupant of this.occupants.values()) {
+      if (!this.context.valid(occupant.guest)) continue;
       occupant.moving = false;
       if (now > occupant.inputAt + INPUT_LEASE_MS) continue;
       const { x, y } = occupant.input;
@@ -194,20 +209,27 @@ class PlaytestRoom extends Room<object, never, never, never> {
     }
 
     if (++this.tickCount % 2 !== 0) return;
-    const players: MultiplayerPlayer[] = [];
+    const players: { guest: Guest; player: MultiplayerPlayer }[] = [];
     for (const { guest, direction, moving } of this.occupants.values()) {
       const { x, y } = guest.placement.position;
-      players.push({ id: guest.id, alias: guest.alias, appearance: guest.appearance, x, y, direction, moving });
+      players.push({ guest, player: { id: guest.id, alias: guest.alias, appearance: guest.appearance, x, y, direction, moving } });
     }
     for (const client of this.clients) {
       const occupant = this.occupants.get(client.sessionId);
       if (!occupant || !this.canSend(client)) continue;
       const snapshot: MultiplayerSnapshot = {
-        version: MULTIPLAYER_VERSION, mapId: this.mapId, selfId: occupant.guest.id, players,
+        version: MULTIPLAYER_VERSION, mapId: this.mapId, selfId: occupant.guest.id,
+        players: players.filter(({ guest }) => this.context.canSee(occupant.guest, guest)).map(({ player }) => player),
       };
       client.send('snapshot', snapshot);
     }
   }
+}
+
+// A block hides both directions. A mute only hides the target from its author.
+function isBlocked(viewer: Guest, peer: Guest): boolean {
+  return viewer.blocks.has(peer.subject) || peer.blocks.has(viewer.subject)
+    || Boolean(viewer.safety?.blocks.includes(peer.subject) || peer.safety?.blocks.includes(viewer.subject));
 }
 
 // Admission uses only the two scoped Express endpoints, not Colyseus's public
@@ -233,17 +255,63 @@ export function createMultiplayer() {
   const guests = new Map<string, Guest>();
   const rooms = new Map<MultiplayerMapId, IRoomCache>();
   const attemptCounts = new Map<string, number>();
+  const pendingBlocks = new Map<string, number>();
+  let readAccount: ((request: Request) => Promise<RoomAccount | null>) | undefined;
   let resetAt = performance.now() + CONNECTION_LIMIT_MS;
 
   function pruneGuests() {
     const now = performance.now();
-    for (const [token, guest] of guests) {
-      if (!guest.detach && now - guest.disconnectedAt > GUEST_IDLE_MS) guests.delete(token);
+    for (const guest of guests.values()) {
+      if (!guest.detach && now - guest.disconnectedAt > GUEST_IDLE_MS) remove(guest);
       else if (guest.pending && guest.pending.expiresAt <= now) guest.pending = undefined;
     }
   }
 
+  function remove(guest: Guest) {
+    if (guests.get(guest.token) !== guest) return;
+    guests.delete(guest.token);
+    guest.pending = undefined;
+    guest.detach?.(SAFETY_REVOKED_CLOSE_CODE);
+    // Guest identifiers expire with the session; don't retain stale temporary relationships.
+    if (!guest.account) {
+      for (const peer of guests.values()) {
+        peer.blocks.delete(guest.subject);
+        peer.mutes.delete(guest.subject);
+        peer.knownTargets.delete(guest.id);
+      }
+    }
+  }
+
+  function valid(guest: Guest): boolean {
+    if (guests.get(guest.token) !== guest) return false;
+    if (guest.account && (!guest.account.active() || performance.now() - guest.checkedAt > 15_000)) {
+      remove(guest);
+      return false;
+    }
+    if (guest.account && performance.now() - guest.checkedAt > 8_000) void refresh(guest);
+    return true;
+  }
+
+  function refresh(guest: Guest): Promise<void> {
+    if (!guest.account) return Promise.resolve();
+    const account = guest.account;
+    guest.safetyCheck ??= account.revalidate().then(state => {
+      if (!state) {
+        remove(guest);
+        return;
+      }
+      guest.safety = state;
+      guest.checkedAt = performance.now();
+    }).catch(() => {
+      remove(guest);
+    }).finally(() => {
+      guest.safetyCheck = undefined;
+    });
+    return guest.safetyCheck;
+  }
+
   async function reserve(guest: Guest, placement: Placement): Promise<Admission> {
+    if (!valid(guest)) return { code: 'unavailable' };
     const room = rooms.get(placement.mapId);
     if (!room) return { code: 'unavailable' };
     if (room.clients >= MULTIPLAYER_CAPACITY) return { code: 'full' };
@@ -302,10 +370,19 @@ export function createMultiplayer() {
       return;
     }
 
+    const account = readAccount && request.get(ACCOUNT_CONTEXT_HEADER) ? await readAccount(request) : null;
+    if (request.get(ACCOUNT_CONTEXT_HEADER) && !account) {
+      response.status(401).json({ code: 'unavailable' });
+      return;
+    }
+
     const token = randomBytes(32).toString('hex');
     const id = randomBytes(8).toString('hex');
     const guest: Guest = {
-      token, id, alias: `Khách ${id.slice(0, 8).toUpperCase()}`, appearance: body.appearance,
+      token, id, subject: account ? `account:${account.userId}` : `guest:${id}`,
+      ...(account ? { account, safety: account.state } : {}),
+      checkedAt: performance.now(), blocks: new Set(), mutes: new Set(), knownTargets: new Map(),
+      alias: `Khách ${id.slice(0, 8).toUpperCase()}`, appearance: body.appearance,
       placement: { mapId: 'campus-cvp', position: initialPosition }, disconnectedAt: performance.now(),
     };
     guests.set(token, guest);
@@ -328,9 +405,19 @@ export function createMultiplayer() {
 
     pruneGuests();
     const guest = guests.get(body.token);
-    if (!guest) {
+    if (!guest || (guest.account && !guest.account.active())) {
       response.status(401).json({ code: 'unavailable' });
       return;
+    }
+    if (guest.account) {
+      const account = await readAccount?.(request);
+      if (!account || account.userId !== guest.account.userId || account.revision !== guest.account.revision
+        || guests.get(guest.token) !== guest || !guest.account.active()) {
+        response.status(401).json({ code: 'unavailable' });
+        return;
+      }
+      guest.safety = account.state;
+      guest.checkedAt = performance.now();
     }
     if (guest.pending?.reservation && !guest.pending.joining) {
       response.json({ reservation: guest.pending.reservation });
@@ -353,7 +440,7 @@ export function createMultiplayer() {
         verifyClient: ({ origin, req }: { origin?: string; req: IncomingMessage }) => sameOriginHost(origin, req.headers.host),
       }),
     });
-    for (const mapId of MULTIPLAYER_MAPS) gameServer.define(mapId, PlaytestRoom, { maps, guests, reserve });
+    for (const mapId of MULTIPLAYER_MAPS) gameServer.define(mapId, PlaytestRoom, { maps, guests, reserve, valid, canSee });
     const cleanupTimer = setInterval(pruneGuests, 30_000).unref();
     gameServer.onShutdown(() => {
       clearInterval(cleanupTimer);
@@ -370,5 +457,82 @@ export function createMultiplayer() {
     };
   }
 
-  return { router, attach };
+  function pairKey(a: string, b: string) {
+    return [a, b].sort().join('/');
+  }
+
+  function canSee(viewer: Guest, peer: Guest) {
+    return viewer === peer || (canTarget(viewer, peer) && !viewer.mutes.has(peer.subject)
+      && !viewer.safety?.mutes.includes(peer.subject));
+  }
+
+  function canTarget(viewer: Guest, peer: Guest) {
+    return !pendingBlocks.has(pairKey(viewer.subject, peer.subject)) && !isBlocked(viewer, peer);
+  }
+
+  function beginBlock(a: string, b: string) {
+    const key = pairKey(a, b);
+    pendingBlocks.set(key, (pendingBlocks.get(key) ?? 0) + 1);
+    return () => {
+      const count = pendingBlocks.get(key) ?? 0;
+      if (count > 1) pendingBlocks.set(key, count - 1);
+      else pendingBlocks.delete(key);
+    };
+  }
+
+  function safetyPeer(token: string) {
+    const peer = guests.get(token);
+    return peer?.detach && valid(peer) ? peer : undefined;
+  }
+
+  function safetyTarget(peer: Guest, id: string, undo: boolean) {
+    if (!peer.detach || !valid(peer)) return undefined;
+    if (undo) return peer.knownTargets.get(id);
+    for (const target of guests.values()) {
+      if (target.id === id && target.subject !== peer.subject && target.detach && valid(target)
+        && target.placement.mapId === peer.placement.mapId && canTarget(peer, target)) {
+        return target;
+      }
+    }
+    return undefined;
+  }
+
+  function setRelationship(peer: Guest, id: string, target: { subject: string; alias: string }, action: SafetyRelationshipAction) {
+    const set = action === 'block' || action === 'unblock' ? peer.blocks : peer.mutes;
+    if (action === 'block' || action === 'mute') {
+      if (!rememberTarget(peer, id, target)) return false;
+      set.add(target.subject);
+    } else {
+      set.delete(target.subject);
+    }
+    return true;
+  }
+
+  function rememberTarget(peer: Guest, id: string, target: { subject: string; alias: string }) {
+    if (!peer.knownTargets.has(id) && peer.knownTargets.size >= 128) return false;
+    peer.knownTargets.set(id, { subject: target.subject, alias: target.alias });
+    return true;
+  }
+
+  async function refreshRelationships(...subjects: string[]) {
+    const matching = [...guests.values()].filter(guest => subjects.includes(guest.subject));
+    await Promise.all(matching.map(async guest => {
+      // Do not reuse a read that started before the write committed.
+      await guest.safetyCheck;
+      await refresh(guest);
+    }));
+  }
+
+  function revokeSubject(subject: string, revision?: number) {
+    for (const guest of guests.values()) {
+      if (guest.subject === subject && (!guest.account || revision === undefined || guest.account.revision < revision)) remove(guest);
+    }
+  }
+
+  return {
+    router, attach, beginBlock, safetyPeer, safetyTarget, rememberTarget, setRelationship, refreshRelationships, revokeSubject,
+    bindAccounts: (reader: typeof readAccount) => { readAccount = reader; },
+  };
 }
+
+export type ReturnTypeOfMultiplayer = ReturnType<typeof createMultiplayer>;

@@ -53,3 +53,9 @@ Account identity, school membership, role and age eligibility are independent. M
 ## M10 local realtime playtest
 
 Colyseus 0.16 runs alongside Express in development/test. Vite proxies HTTP admission and WebSocket traffic to the loopback API; no account login or database is involved. The server issues an in-memory temporary guest credential, uses one-time room seats, and isolates the campus and lobby in separate bounded Colyseus rooms. Only the current room's public avatar snapshots are sent to a client. The versioned contract and collision math live in the shared package; the server reads collision, portal, and spawn metadata from the same Tiled files used by Phaser. Clients send sequenced directional input and a proximity-based interaction request, then render authoritative positions. The single-player runtime remains available independently. See [M10 QA](./qa/M10.md) for LAN setup and limits.
+
+## M11 kiểm duyệt và ràng buộc phiên
+
+Express tái sử dụng cookie M09 và phiên/ghế M10. Khi cấu hình M11, phiên tài khoản mang thế hệ phiên từ PostgreSQL; thay đổi thế hệ vô hiệu hóa phiên cũ và cấm ứng dụng từ chối phiên mới. Mã avatar tạm chỉ được phân giải trong phòng hiện tại. Snapshot lọc chặn hai chiều và tắt tiếng một chiều theo từng người nhận; không gửi định danh tài khoản, vai trò, tuổi, quan hệ hoặc bằng chứng. WebSocket kiểm tra quyền xuyên suốt vòng đời và thu hồi ngay trong cùng tiến trình.
+
+Dữ liệu an toàn nằm trong schema riêng có RLS và không cấp bảng cho client. Chỉ Express gọi RPC bằng khóa server; giới hạn đầu vào và quyền ở cả Express và RPC. Quyết định, mã lý do, thay đổi hạn chế và audit dùng cùng giao dịch SQL. Quan hệ giữa hai tài khoản bền vững; liên quan tới khách thì theo phiên tạm, không có dấu vân tay. Hồ sơ M09 giữ quyền sở hữu RLS và thêm ràng buộc cấm. Không có mở tính năng xã hội; xem [QA M11](./qa/M11.md) và [quy trình vận hành](./PRIVACY_AND_SAFETY.md).

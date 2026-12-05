@@ -4,7 +4,9 @@ import { DEFAULT_APPEARANCE, type PlayerAppearance } from './playerProfile';
 import type { SeasonThemeId } from './seasonTheme';
 import { campusLandmarkName } from './game/campusLabels';
 import type { ActiveInteraction, GameHandle } from './game/mountGame';
+import type { RoomSafetyRoster } from './game/multiplayer';
 import type { NpcDialogue } from './game/npcs';
+import { RoomSafety } from './RoomSafety';
 import {
   ITEM_CATALOG,
   formatClockNow,
@@ -47,6 +49,8 @@ export function GameViewport({
   seasonTheme = 'default',
   mapId,
   multiplayer = false,
+  multiplayerAccountId,
+  roomSafetyEnabled = false,
   guestName,
   cohortTag,
   roleLabel,
@@ -61,6 +65,8 @@ export function GameViewport({
   seasonTheme?: SeasonThemeId;
   mapId?: string;
   multiplayer?: boolean;
+  multiplayerAccountId?: string;
+  roomSafetyEnabled?: boolean;
   guestName?: string;
   cohortTag?: string;
   roleLabel?: string;
@@ -81,6 +87,8 @@ export function GameViewport({
   const [vehicle, setVehicle] = useState<ActiveVehicleState | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [networkStatus, setNetworkStatus] = useState({ message: 'Đang kết nối…', peers: 0 });
+  const [safetyRoster, setSafetyRoster] = useState<RoomSafetyRoster | null>(null);
+  const [safetyOpen, setSafetyOpen] = useState(false);
   const [stairsOpen, setStairsOpen] = useState(false);
   const [dockTab, setDockTab] = useState<DockTab | null>(null);
   const [activeDialogue, setActiveDialogue] = useState<NpcDialogue | null>(null);
@@ -100,7 +108,8 @@ export function GameViewport({
   const [attempt, setAttempt] = useState(0);
   const [stick, setStick] = useState({ x: 0, y: 0 });
   const [systemReducedMotion, setSystemReducedMotion] = useState(() => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const effectiveActive = active && !stairsOpen && !activeDialogue && !activeSport && dockTab !== 'chat';
+  const effectiveActive = active && !stairsOpen && !activeDialogue && !activeSport && dockTab !== 'chat'
+    && !(multiplayer && roomSafetyEnabled && safetyOpen);
   const activeRef = useRef(effectiveActive);
   activeRef.current = effectiveActive;
   const seasonRef = useRef<SeasonThemeId>(seasonTheme);
@@ -224,6 +233,8 @@ export function GameViewport({
     return () => query.removeEventListener('change', update);
   }, []);
 
+  useEffect(() => { setSafetyOpen(false); }, [multiplayerAccountId]);
+
   useEffect(() => {
     let cancelled = false;
     function fail(error: unknown) {
@@ -240,6 +251,8 @@ export function GameViewport({
     setVehicle(null);
     setNotice(null);
     setNetworkStatus({ message: 'Đang kết nối…', peers: 0 });
+    setSafetyRoster(null);
+    if (!multiplayer || !roomSafetyEnabled) setSafetyOpen(false);
     if (multiplayer) setDockTab(null);
     setStairsOpen(false);
     onRoomChange?.(initialRoom, initialCtx);
@@ -249,6 +262,10 @@ export function GameViewport({
         const game = mountGame(containerRef.current, {
           mapId,
           multiplayer,
+          multiplayerAccountId,
+          onRoomSafetyRoster: roomSafetyEnabled ? roster => {
+            if (!cancelled) setSafetyRoster(roster);
+          } : undefined,
           onMultiplayerStatus: nextStatus => {
             if (!cancelled) setNetworkStatus(nextStatus);
           },
@@ -303,7 +320,7 @@ export function GameViewport({
       }
     }).catch(fail);
     return () => { cancelled = true; gameRef.current?.destroy(); gameRef.current = null; };
-  }, [attempt, guestName, handleNpcDialogue, mapId, multiplayer, onRoomChange, playerAppearance, reducedMotion, systemReducedMotion, updatePlayerState]);
+  }, [attempt, guestName, handleNpcDialogue, mapId, multiplayer, multiplayerAccountId, onRoomChange, playerAppearance, reducedMotion, roomSafetyEnabled, systemReducedMotion, updatePlayerState]);
 
   useEffect(() => {
     gameRef.current?.setActive(effectiveActive);
@@ -387,6 +404,16 @@ export function GameViewport({
           {networkStatus.message} · {networkStatus.peers} khách khác trong phòng
         </p>
       )}
+      {multiplayer && roomSafetyEnabled && <RoomSafety
+        key={multiplayerAccountId ?? 'guest'}
+        roster={safetyRoster}
+        onOpenChange={setSafetyOpen}
+        submit={async (id, action) => {
+          const submit = gameRef.current?.submitRoomSafety;
+          if (!submit) throw new Error('Không còn kết nối với phòng.');
+          await submit(id, action);
+        }}
+      />}
       {status === 'ready' && !isInterior && mapId === 'campus-cvp' && landmark && (
         <p className="campus-landmark" role="status">{campusLandmarkName(landmark)} · vị trí mô phỏng</p>
       )}

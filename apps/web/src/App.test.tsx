@@ -35,11 +35,12 @@ describe('hồ sơ tài khoản Google', () => {
     vi.stubGlobal('scrollTo', vi.fn());
   });
 
-  function mockAccount(initialId: string | null, initialProfile: AccountProfile | null) {
+  function mockAccount(initialId: string | null, initialProfile: AccountProfile | null, safetyAvailable = false) {
     let id = initialId;
     let saved = initialProfile;
     let sessionStatus = 200;
     const fetchMock = vi.fn(async (path: string, request?: RequestInit) => {
+      if (path === '/api/safety/features') return Response.json({ available: safetyAvailable });
       if (path === HEALTH_PATH) return Response.json({ status: 'ok' });
       if (path === AUTH_CONFIG_PATH) return Response.json({
         googleOAuthEnabled: true, googleClientId: null, devGmailLoginEnabled: false,
@@ -88,6 +89,26 @@ describe('hồ sơ tài khoản Google', () => {
     expect(container.textContent).toContain('Chế độ Khách');
     expect(container.textContent).not.toContain('Đăng nhập bằng Gmail');
     expect(container.querySelector('input[type="email"]')).toBeNull();
+  });
+
+  it('không tự mở phiên khách khi tài khoản đang chơi cùng bị mất phiên đăng nhập', async () => {
+    const { invalidate } = mockAccount(firstId, profile, true);
+    game.mount.mockClear();
+    game.mount.mockImplementation((_container, callbacks: { onReady: () => void }) => {
+      callbacks.onReady();
+      return { destroy: game.destroy, setInput: game.setInput, setActive: game.setActive };
+    });
+    window.history.replaceState(null, '', '/?auth=success');
+    await render();
+    await clickButton('Vào khuôn viên →');
+    await clickButton('Chơi cùng (thử nghiệm)');
+    expect(game.mount).toHaveBeenLastCalledWith(expect.any(HTMLElement),
+      expect.objectContaining({ multiplayer: true, multiplayerAccountId: firstId }));
+
+    invalidate(401);
+    await act(async () => window.dispatchEvent(new StorageEvent('storage', { key: 'cvp-account-change' })));
+    expect(game.mount).toHaveBeenLastCalledWith(expect.any(HTMLElement),
+      expect.objectContaining({ multiplayer: true, multiplayerAccountId: firstId }));
   });
 
   it('đọc phiên máy chủ, tách xác minh và không lưu hồ sơ vào máy khi đăng xuất', async () => {
@@ -189,6 +210,19 @@ async function render() {
 }
 
 describe('trạng thái khởi động', () => {
+  it.each([
+    ['https://example.org/appeals', true],
+    ['https://user:secret@example.org/appeals', false],
+    ['javascript:alert(1)', false],
+  ])('chỉ hiển thị liên hệ đã cấu hình bằng URL HTTPS hợp lệ: %s', async (privacyHelpUrl, displayed) => {
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => path === '/api/safety/features'
+      ? Response.json({ available: false, privacyHelpUrl })
+      : Response.json({ status: 'ok' })));
+    await render();
+    const link = [...container.querySelectorAll('a')].find(item => item.textContent === 'Liên hệ về dữ liệu và khiếu nại');
+    expect(link?.href).toBe(displayed ? privacyHelpUrl : undefined);
+  });
+
   it('thông báo giao diện sẵn sàng và máy chủ đã kết nối', async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ status: 'ok' }) });
     vi.stubGlobal('fetch', fetchMock);

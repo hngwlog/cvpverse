@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { createApp } from './app.js';
-import { readAuthOptions, readCloudOptions, readConfig, readSupabaseAuthOptions } from './config.js';
+import { readAuthOptions, readCloudOptions, readConfig, readSafetyOptions, readSupabaseAuthOptions } from './config.js';
+import { createSafetyStore } from './safety.js';
 import { createMultiplayer } from './multiplayer.js';
 
 try {
@@ -9,7 +10,10 @@ try {
   const cloudOptions = readCloudOptions();
   const supabaseAuth = readSupabaseAuthOptions();
   const multiplayer = ['development', 'test'].includes(process.env.NODE_ENV ?? '') ? createMultiplayer() : undefined;
-  const server = createServer(createApp({ ...authOptions, ...cloudOptions, supabaseAuth }, multiplayer?.router));
+  const { key: safetyKey, help: safetyHelpUrl } = readSafetyOptions();
+  if (safetyKey && !supabaseAuth) throw new Error('CVP_SAFETY_SERVICE_KEY requires M09 Supabase configuration');
+  const safety = safetyKey && supabaseAuth ? createSafetyStore(supabaseAuth.url, safetyKey) : undefined;
+  const server = createServer(createApp({ ...authOptions, ...cloudOptions, supabaseAuth, safetyHelpUrl }, multiplayer?.router, safety, multiplayer));
   const realtime = multiplayer?.attach(server);
 
   server.on('error', (error: Error) => {

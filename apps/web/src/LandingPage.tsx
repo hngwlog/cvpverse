@@ -16,6 +16,7 @@ interface LandingPageProps {
   activeBaseName: string;
   connectionReady: boolean;
   connectionMessage: string;
+  privacyLink?: ReactNode;
   seasonTheme: SeasonThemeId;
   onSeasonChange: (season: SeasonThemeId) => void;
   onEnterPlay: () => void;
@@ -135,6 +136,7 @@ export function LandingPage({
   activeBaseName,
   connectionReady,
   connectionMessage,
+  privacyLink,
   seasonTheme,
   onSeasonChange,
   onEnterPlay,
@@ -261,6 +263,7 @@ export function LandingPage({
         <p className="landing-independent">
           CVPverse là dự án độc lập do cộng đồng thực hiện, không phải sản phẩm chính thức của nhà trường.
         </p>
+        {privacyLink}
       </footer>
     </section>
   );

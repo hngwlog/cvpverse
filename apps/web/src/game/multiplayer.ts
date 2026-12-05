@@ -1,4 +1,5 @@
 import {
+  ACCOUNT_CONTEXT_HEADER, SAFETY_REVOKED_CLOSE_CODE,
   isMultiplayerRecord,
   isMultiplayerSeatReservation,
   isMultiplayerSnapshot,
@@ -11,6 +12,7 @@ import {
 } from '@cvpverse/shared';
 import { Client, type Room } from 'colyseus.js';
 import { normalizeAppearance, type PlayerAppearance } from '../playerProfile';
+import { postRoomSafety, type RoomSafetyAction } from '../safetyApi';
 import type { Vector } from './movement';
 
 export interface MultiplayerStatus {
@@ -18,11 +20,17 @@ export interface MultiplayerStatus {
   peers: number;
 }
 
+export interface RoomSafetyRoster {
+  session: symbol;
+  targets: { id: string; alias: string }[];
+}
+
 export interface MultiplayerConnection {
   readonly snapshot: MultiplayerSnapshot | null;
   sendInput: (input: Vector) => void;
   stop: () => void;
   interact: () => void;
+  submitSafety: (target: string, input: RoomSafetyAction) => Promise<void>;
   close: () => void;
 }
 
@@ -32,6 +40,7 @@ const SNAPSHOT_TIMEOUT_MS = 6_000;
 const FULL = 'Phòng đã đầy. Bạn có thể quay lại chơi một mình.';
 const UNAVAILABLE = 'Không thể kết nối chơi cùng. Bạn có thể quay lại chơi một mình.';
 const RECONNECTING = 'Mất kết nối. Đang thử kết nối lại…';
+const RESTRICTED = 'Phiên chơi cùng không còn quyền truy cập. Bạn có thể quay lại chơi một mình.';
 
 // The SDK creates the socket before its join promise resolves. Keep that room so
 // stopping or timing out a join also closes a socket that is still connecting.
@@ -71,6 +80,7 @@ async function dial(
 export function connectMultiplayer(
   appearance: PlayerAppearance | undefined,
   onStatus: (status: MultiplayerStatus) => void,
+  options: { accountId?: string; onRoster?: (roster: RoomSafetyRoster | null) => void } = {},
 ): MultiplayerConnection {
   const endpoint = new URL('/multiplayer', window.location.href);
   endpoint.protocol = endpoint.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -79,10 +89,13 @@ export function connectMultiplayer(
   const look = normalizeAppearance(appearance);
   let room: Room<unknown> | undefined;
   let token: string | undefined;
+  let session = Symbol();
+  let rosterKey: string | undefined;
   let snapshot: MultiplayerSnapshot | null = null;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let snapshotTimer: ReturnType<typeof setTimeout> | undefined;
   let pending = false;
+  let restricted = false;
   let retryCount = 0;
   let sequence = 0;
   let lastSent: Vector = STOP;
@@ -100,23 +113,35 @@ export function connectMultiplayer(
   function clearSnapshot() {
     snapshot = null;
     clearTimeout(snapshotTimer);
+    if (rosterKey !== undefined) {
+      rosterKey = undefined;
+      options.onRoster?.(null);
+    }
   }
 
   function retry(message = RECONNECTING) {
-    if (lifetime.signal.aborted) return;
+    if (lifetime.signal.aborted || restricted) return;
     report(message);
     clearTimeout(retryTimer);
     const delay = Math.min(8_000, 650 * 2 ** Math.min(retryCount++, 4));
     retryTimer = setTimeout(() => void join(), delay);
   }
 
-  function drop(activeRoom: Room<unknown>) {
+  function restrict() {
+    restricted = true;
+    token = undefined;
+    clearTimeout(retryTimer);
+    report(RESTRICTED);
+  }
+
+  function drop(activeRoom: Room<unknown>, code?: number) {
     if (room !== activeRoom) return;
     room = undefined;
     notice = undefined;
     clearSnapshot();
     if (activeRoom.connection.isOpen) activeRoom.connection.close();
-    if (!pending) retry();
+    if (code === SAFETY_REVOKED_CLOSE_CODE) restrict();
+    else if (!pending) retry();
   }
 
   function listen(next: Room<unknown>) {
@@ -129,13 +154,22 @@ export function connectMultiplayer(
       snapshotTimer = setTimeout(() => drop(next), SNAPSHOT_TIMEOUT_MS);
     };
     watchSnapshots();
-    next.onLeave(() => drop(next));
+    next.onLeave(code => drop(next, code));
     next.onMessage<unknown>('snapshot', data => {
       if (room !== next || pending || !isMultiplayerSnapshot(data)) return;
       const self = data.players.find(player => player.id === data.selfId);
       if (!self) return;
       watchSnapshots();
       snapshot = data;
+      if (options.onRoster) {
+        // Avoid a React update on every movement snapshot.
+        const targets = data.players.filter(({ id }) => id !== data.selfId);
+        const key = targets.map(({ id }) => id).join(',');
+        if (key !== rosterKey) {
+          rosterKey = key;
+          options.onRoster({ session, targets: targets.map(({ id, alias }) => ({ id, alias })) });
+        }
+      }
       retryCount = 0;
       report(notice && performance.now() < notice.until ? notice.message : `Đã kết nối · ${self.alias}`, data.players.length - 1);
     });
@@ -170,19 +204,26 @@ export function connectMultiplayer(
   }
 
   async function join() {
-    if (pending || lifetime.signal.aborted) return;
+    if (pending || lifetime.signal.aborted || restricted) return;
     pending = true;
     const { signal, dispose } = signalForAttempt();
     try {
       const response = await fetch(token ? MULTIPLAYER_JOIN_PATH : MULTIPLAYER_SESSION_PATH, {
         method: 'POST',
-        credentials: 'omit',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: options.accountId ? 'same-origin' : 'omit',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(options.accountId ? { [ACCOUNT_CONTEXT_HEADER]: options.accountId } : {}),
+        },
         body: JSON.stringify(token
           ? { version: MULTIPLAYER_VERSION, token }
           : { version: MULTIPLAYER_VERSION, appearance: look }),
         signal,
       });
+      if (response.status === 403 || (response.status === 401 && options.accountId)) {
+        restrict();
+        return;
+      }
       if (response.status === 401 && token) {
         token = undefined;
         retry();
@@ -193,7 +234,7 @@ export function connectMultiplayer(
         else report(FULL);
         return;
       }
-      if ([400, 403, 404, 405, 426].includes(response.status)) {
+      if ([400, 401, 404, 405, 426].includes(response.status)) {
         report(UNAVAILABLE);
         return;
       }
@@ -203,6 +244,7 @@ export function connectMultiplayer(
       if (!token) {
         if (!isMultiplayerToken(data.token)) throw new Error('Invalid guest session');
         token = data.token;
+        session = Symbol();
       }
       const next = await dial(client, data.reservation, signal);
       if (signal.aborted) {
@@ -225,7 +267,7 @@ export function connectMultiplayer(
     const { signal, dispose } = signalForAttempt();
     try {
       const next = await dial(client, reservation, signal);
-      if (signal.aborted) {
+      if (signal.aborted || restricted) {
         next.connection.close();
         throw new Error('Transfer cancelled');
       }
@@ -261,6 +303,12 @@ export function connectMultiplayer(
       if (!room?.connection.isOpen || !snapshot || pending || now - lastInteractionAt < 500) return;
       lastInteractionAt = now;
       room.send('interact');
+    },
+    async submitSafety(target, input) {
+      if (!token || !room?.connection.isOpen || !snapshot || pending) {
+        throw new Error('Không còn kết nối với phòng.');
+      }
+      await postRoomSafety(token, target, input, options.accountId, lifetime.signal);
     },
     close() {
       lifetime.abort();

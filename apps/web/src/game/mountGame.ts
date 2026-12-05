@@ -21,7 +21,7 @@ import {
 } from './movement';
 import { destinations, imageSources, loadMap, mapSources } from './maps';
 import type { GameMap, MapLayer, MapObject } from './mapValidator.mjs';
-import { connectMultiplayer, type MultiplayerConnection, type MultiplayerStatus } from './multiplayer';
+import { connectMultiplayer, type MultiplayerConnection, type MultiplayerStatus, type RoomSafetyRoster } from './multiplayer';
 import { createAvatarNameplate, interpolateAvatar, MultiplayerAvatars } from './multiplayerAvatars';
 import {
   extractPortals,
@@ -86,6 +86,8 @@ type Callbacks = {
   guestName?: string;
   playerAppearance?: PlayerAppearance;
   multiplayer?: boolean;
+  multiplayerAccountId?: string;
+  onRoomSafetyRoster?: (roster: RoomSafetyRoster | null) => void;
   onMultiplayerStatus?: (status: MultiplayerStatus) => void;
   onLandmark?: (name: string | null) => void;
   onRoomChange?: (room: RoomDefinition, context: RoomContext) => void;
@@ -109,6 +111,7 @@ export type GameHandle = {
   setDormFloor: (dormFloor: DormFloorNumber) => void;
   setClassSlot: (slot: ClassSlotNumber) => void;
   setSeason?: (season: SeasonThemeId) => void;
+  submitRoomSafety?: MultiplayerConnection['submitSafety'];
   destroy: () => void;
 };
 
@@ -1358,9 +1361,13 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     throw error;
   }
   if (isMultiplayer) {
-    multiplayer = connectMultiplayer(callbacks.playerAppearance, status => callbacks.onMultiplayerStatus?.(status));
+    multiplayer = connectMultiplayer(callbacks.playerAppearance, status => callbacks.onMultiplayerStatus?.(status), {
+      accountId: callbacks.multiplayerAccountId,
+      onRoster: callbacks.onRoomSafetyRoster,
+    });
   }
   return {
+    submitRoomSafety: multiplayer?.submitSafety,
     setInput(vector) {
       touch = active ? normalize(vector) : { x: 0, y: 0 };
       if (touch.x || touch.y) sceneHandle?.clearPath();

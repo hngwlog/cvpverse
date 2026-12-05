@@ -12,6 +12,7 @@ import {
   loginWithGmail,
 } from './api';
 import { CampusOverview } from './CampusOverview';
+import { AccountSafety } from './AccountSafety';
 import { GameViewport, type GameViewportHandle } from './GameViewport';
 import { LandingPage } from './LandingPage';
 import { getRoomDefinition, type RoomDefinition } from './game/rooms';
@@ -30,6 +31,7 @@ import {
   type PlayerRole,
 } from './playerProfile';
 import { useAccountSession } from './useAccountSession';
+import { fetchSafetyFeatures, type SafetyFeatures } from './safetyApi';
 import {
   readStoredSeasonTheme,
   saveStoredSeasonTheme,
@@ -174,7 +176,10 @@ export function App() {
   const [gmailBusy, setGmailBusy] = useState(false);
 
   const [gamePanel, setGamePanel] = useState<'help' | 'settings' | null>(null);
-  const [multiplayer, setMultiplayer] = useState(false);
+  const [multiplayerSession, setMultiplayerSession] = useState<{ accountId?: string } | null>(null);
+  const [safetyFeatures, setSafetyFeatures] = useState<SafetyFeatures | null>(null);
+  const multiplayer = multiplayerSession !== null;
+  const safetyAvailable = safetyFeatures?.available === true;
   const [activeRoom, setActiveRoom] = useState<RoomDefinition>(() => getRoomDefinition(activeMap));
   const [fullscreen, setFullscreen] = useState(false);
   const [fullscreenError, setFullscreenError] = useState(false);
@@ -204,6 +209,19 @@ export function App() {
   const activeAppearance = googleAccount ? googleProfile?.appearance ?? DEFAULT_APPEARANCE : guestProfile.appearance;
   const signedIn = Boolean(googleAccount || account);
   const hasEntryIdentity = signedIn || guestEntered;
+  const privacyLink = safetyFeatures?.privacyHelpUrl
+    ? <a className="safety-help-link" href={safetyFeatures.privacyHelpUrl} referrerPolicy="no-referrer">Liên hệ về dữ liệu và khiếu nại</a>
+    : null;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchSafetyFeatures(controller.signal).then(features => {
+      if (!controller.signal.aborted) setSafetyFeatures(features);
+    }).catch(() => {
+      if (!controller.signal.aborted) setSafetyFeatures({ available: false });
+    });
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -424,7 +442,7 @@ export function App() {
   }
 
   function navigate(next: View) {
-    if (next !== 'play') setMultiplayer(false);
+    if (next !== 'play') setMultiplayerSession(null);
     setView(next);
     window.scrollTo(0, 0);
   }
@@ -466,6 +484,7 @@ export function App() {
           activeBaseName={activeBaseName}
           connectionReady={connection === 'connected'}
           connectionMessage={messages[connection]}
+          privacyLink={privacyLink}
           seasonTheme={seasonTheme}
           onSeasonChange={setSeasonTheme}
           onEnterPlay={() => navigate('play')}
@@ -483,6 +502,8 @@ export function App() {
           seasonTheme={seasonTheme}
           mapId={activeMap}
           multiplayer={multiplayer}
+          multiplayerAccountId={multiplayerSession?.accountId}
+          roomSafetyEnabled={safetyAvailable}
           guestName={activeBaseName}
           cohortTag={activeShortTag || undefined}
           roleLabel={googleAccount ? 'Tài khoản CVPverse' : account ? 'Tài khoản thử nghiệm' : roleLabel(guestProfile.role)}
@@ -501,7 +522,11 @@ export function App() {
           </div>
           <nav aria-label="Điều khiển trò chơi" className="game-actions">
             {import.meta.env.DEV && campusPreview && (
-              <button type="button" onClick={() => setMultiplayer(!multiplayer)}>
+              <button type="button" disabled={!multiplayer && Boolean(googleAccount) && !safetyFeatures}
+                onClick={() => setMultiplayerSession(multiplayer ? null : {
+                  // Pin the account context until the player explicitly leaves this play session.
+                  accountId: safetyAvailable ? googleAccount?.identity.id : undefined,
+                })}>
                 {multiplayer ? 'Về chơi đơn' : 'Chơi cùng (thử nghiệm)'}
               </button>
             )}
@@ -614,6 +639,7 @@ export function App() {
           </div>
         </div>
         {accountError && activeDialog !== 'account' && <p className="form-error" role="alert">{accountError}</p>}
+        {safetyAvailable && googleAccount && <AccountSafety key={googleAccount.identity.id} accountId={googleAccount.identity.id} />}
 
         {googleAccount?.loaded && !googleProfile && guestEntered && guestProfile.displayName && (
           <GuestProfileImport key={googleAccount.identity.id} guestProfile={guestProfile} busy={accountBusy} onImport={() => importGuestProfile(googleAccount.identity.id)} />
@@ -630,7 +656,7 @@ export function App() {
       {view === 'settings' && <section className="page-width inner-page narrow"><p className="eyebrow">THEO CÁCH CỦA BẠN</p><h1>Cài <em>đặt.</em></h1><p className="lead">Điều chỉnh trải nghiệm cho thoải mái hơn.</p><div className="panel settings-panel"><h2>Trải nghiệm</h2><div className="season-setting-block"><span className="season-setting-title">Hiệu ứng mùa / lễ hội</span><small className="season-setting-desc">Áp dụng đồng bộ cho cả trang chủ và khuôn viên 2D.</small><div className="season-setting-pills" role="group" aria-label="Hiệu ứng mùa và lễ hội">{SEASON_THEMES.map(theme => <button key={theme.id} type="button" className={`season-pill${seasonTheme === theme.id ? ' active' : ''}`} aria-pressed={seasonTheme === theme.id} onClick={() => setSeasonTheme(theme.id)}><span aria-hidden="true">{theme.icon}</span> {theme.label}</button>)}</div></div><label className="setting"><span><strong>Âm thanh</strong><small>Lưu lựa chọn của bạn; âm thanh sẽ có trong phiên bản sau.</small></span><input type="checkbox" role="switch" checked={sound} onChange={e => setSound(e.target.checked)} /></label><label className="setting"><span><strong>Giảm chuyển động</strong><small>Hạn chế chuyển động trong giao diện.</small></span><input type="checkbox" role="switch" checked={reducedMotion} onChange={e => setReducedMotion(e.target.checked)} /></label><p className="setting-note">Các lựa chọn được lưu trên thiết bị này, nếu trình duyệt cho phép.</p></div></section>}
     </main>
 
-    {view !== 'play' && view !== 'home' && <footer className="site-footer"><div className="page-width footer-inner"><div><Brand /><p>Dù đi đâu, CVP vẫn là nhà.</p></div><div className="footer-status" aria-label="Trạng thái ứng dụng"><p><span className="dot ready" />Giao diện đã sẵn sàng.</p><p role="status"><span className={`dot ${connection === 'connected' ? 'ready' : ''}`} />{messages[connection]}</p></div><p className="independent">CVPverse là dự án độc lập do cộng đồng thực hiện, không phải sản phẩm chính thức của nhà trường.</p></div></footer>}
+    {view !== 'play' && view !== 'home' && <footer className="site-footer"><div className="page-width footer-inner"><div><Brand /><p>Dù đi đâu, CVP vẫn là nhà.</p>{privacyLink}</div><div className="footer-status" aria-label="Trạng thái ứng dụng"><p><span className="dot ready" />Giao diện đã sẵn sàng.</p><p role="status"><span className={`dot ${connection === 'connected' ? 'ready' : ''}`} />{messages[connection]}</p></div><p className="independent">CVPverse là dự án độc lập do cộng đồng thực hiện, không phải sản phẩm chính thức của nhà trường.</p></div></footer>}
 
     {activeDialog && (
       <PlayerSetupModal

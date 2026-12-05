@@ -20,6 +20,8 @@ import {
 } from '@cvpverse/shared';
 import type { ServerAppOptions } from './config.js';
 import { registerAccountRoutes } from './accountRoutes.js';
+import { registerSafetyRoutes, type SafetyStore } from './safety.js';
+import type { ReturnTypeOfMultiplayer } from './multiplayer.js';
 import { VerificationStore } from './verificationStore.js';
 
 const SESSION_COOKIE = 'cvp_session';
@@ -88,7 +90,7 @@ function isDataDirectoryWritable(dataFile: string | null): boolean {
   }
 }
 
-export function createApp(options: Partial<ServerAppOptions> = {}, multiplayerRoutes?: Router) {
+export function createApp(options: Partial<ServerAppOptions> = {}, multiplayerRoutes?: Router, safety?: SafetyStore, multiplayer?: ReturnTypeOfMultiplayer) {
   const config: ServerAppOptions = {
     devGmailLoginEnabled: !options.supabaseAuth && (options.devGmailLoginEnabled ?? false),
     adminReviewToken: options.adminReviewToken ?? null,
@@ -178,7 +180,10 @@ export function createApp(options: Partial<ServerAppOptions> = {}, multiplayerRo
     response.json(payload);
   });
 
-  if (config.supabaseAuth) registerAccountRoutes(app, config.supabaseAuth, allowWrite);
+  const accounts = config.supabaseAuth && registerAccountRoutes(app, config.supabaseAuth, allowWrite, safety);
+  if (safety && accounts) multiplayer?.bindAccounts(accounts.roomAccount);
+  registerSafetyRoutes(app, safety, config.supabaseAuth?.webOrigin, multiplayer,
+    accounts ? accounts.readSession : async () => null, accounts ? accounts.revoke : () => {}, options.safetyHelpUrl);
 
   app.get(AUTH_SESSION_PATH, (request, response) => {
     const token = parseCookie(request.headers.cookie, SESSION_COOKIE);

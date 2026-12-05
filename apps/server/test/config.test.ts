@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readAuthOptions, readCloudOptions, readConfig, readSupabaseAuthOptions } from '../src/config.js';
+import { readAuthOptions, readCloudOptions, readConfig, readSafetyOptions, readSupabaseAuthOptions } from '../src/config.js';
 
 describe('server configuration', () => {
   it('uses local development defaults', () => {
@@ -100,4 +100,14 @@ describe('server configuration', () => {
     expect(() => readCloudOptions({ TRUST_PROXY: 'maybe' })).toThrow('TRUST_PROXY');
     expect(() => readCloudOptions({ COOKIE_SECURE: 'yes' })).toThrow('COOKIE_SECURE');
   });
+});
+
+it('accepts only server-side keys and credential-free HTTPS help links for M11', () => {
+  const localService = 'test.' + Buffer.from('{"role":"service_role"}').toString('base64url') + '.fixture';
+  expect(readSafetyOptions({ CVP_SAFETY_SERVICE_KEY: localService })).toEqual({ key: localService, help: undefined });
+  expect(readSafetyOptions({ CVP_SAFETY_SERVICE_KEY: 'sb_secret_fixture', CVP_SAFETY_HELP_URL: 'https://help.invalid/privacy' }))
+    .toEqual({ key: 'sb_secret_fixture', help: 'https://help.invalid/privacy' });
+  expect(() => readSafetyOptions({ CVP_SAFETY_SERVICE_KEY: 'sb_publishable_fixture' })).toThrow('server-only');
+  expect(() => readSafetyOptions({ CVP_SAFETY_HELP_URL: 'https://fixture:secret@help.invalid' })).toThrow('credentials');
+  expect(() => readSafetyOptions({ CVP_SAFETY_HELP_URL: 'http://help.invalid' })).toThrow('https://');
 });
