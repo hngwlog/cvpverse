@@ -202,6 +202,7 @@ describe('hồ sơ tài khoản Google', () => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -328,9 +329,58 @@ describe('giao diện khách', () => {
     expect(container.querySelector('[aria-label="Khu vực trò chơi thử nghiệm"]')).not.toBeNull();
     expect(game.mount).toHaveBeenCalledOnce();
     expect(game.mount).toHaveBeenCalledWith(expect.any(HTMLElement), expect.objectContaining({ mapId: 'campus-cvp', playerAppearance: DEFAULT_APPEARANCE }));
+    expect(container.querySelector('audio')).toBeNull();
     const home = Array.from(container.querySelectorAll('button')).find(item => item.textContent?.includes('Về trang chủ'));
     await act(async () => home?.click());
     expect(game.destroy).toHaveBeenCalledOnce();
+  });
+
+  it('lưu nhạc nền và chỉ phát khi đang chơi, kể cả khi lần phát đầu bị chặn', async () => {
+    localStorage.setItem('cvp-guest-profile', JSON.stringify({
+      version: 1,
+      profile: { displayName: 'Mây', cohort: '', className: '', role: 'student', appearance: DEFAULT_APPEARANCE },
+    }));
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play')
+      .mockResolvedValue(undefined)
+      .mockRejectedValueOnce(new DOMException('Autoplay blocked', 'NotAllowedError'));
+    const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    await render();
+    async function clickButton(label: string) {
+      const button = Array.from(container.querySelectorAll('button'))
+        .find(item => item.textContent?.trim() === label || item.getAttribute('aria-label') === label);
+      if (!button) throw new Error(`Missing button: ${label}`);
+      await act(async () => button.click());
+    }
+    async function toggleMusic() {
+      const toggle = container.querySelector<HTMLInputElement>('input[aria-label="Nhạc nền"]');
+      if (!toggle) throw new Error('Missing music setting');
+      await act(async () => toggle.click());
+    }
+
+    await clickButton('Cài đặt');
+    await toggleMusic();
+    expect(localStorage.getItem('cvp-sound')).toBe('true');
+    expect(play).not.toHaveBeenCalled();
+    await clickButton('Khám phá');
+    expect(container.querySelector('audio')?.loop).toBe(true);
+    expect(play).toHaveBeenCalledOnce();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp' }));
+    expect(play).toHaveBeenCalledTimes(2);
+    hidden.mockReturnValue(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(pause).toHaveBeenCalledOnce();
+    hidden.mockReturnValue(false);
+    await clickButton('Cài đặt');
+    await toggleMusic();
+    expect(localStorage.getItem('cvp-sound')).toBe('false');
+    expect(container.querySelector('audio')).toBeNull();
+    await toggleMusic();
+    expect(container.querySelector('audio')).not.toBeNull();
+    const beforeExit = pause.mock.calls.length;
+    await clickButton('Về trang chủ');
+    expect(pause).toHaveBeenCalledTimes(beforeExit + 1);
+    expect(container.querySelector('audio')).toBeNull();
   });
 
   it('cho phép chọn niên khóa, lớp chuyên và ngoại hình chibi rồi truyền vào bản đồ CVP', async () => {

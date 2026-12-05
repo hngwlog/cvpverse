@@ -12,6 +12,7 @@ import {
   fetchAuthConfig,
   loginWithGmail,
 } from './api';
+import { CampusMusic, CampusMusicSetting } from './CampusMusic';
 import { CampusOverview } from './CampusOverview';
 import { AccountSafety } from './AccountSafety';
 import { GameViewport, type GameViewportHandle } from './GameViewport';
@@ -511,6 +512,7 @@ export function App() {
       )}
 
       {view === 'play' && <section className="immersive-game" ref={gameShellRef} aria-label="Thế giới thử nghiệm">
+        {sound && <CampusMusic />}
         <GameViewport
           active={!activeDialog && !gamePanel}
           reducedMotion={reducedMotion}
@@ -590,7 +592,7 @@ export function App() {
               <p>Vị trí tương đối tham chiếu ảnh bàn giao công khai. Tỷ lệ, số bậc và lối đi được cách điệu cho bản đồ 2D; hiện trạng chưa xác minh.</p>
               <CampusOverview />
             </> : <p>Đây là không gian hư cấu để thử nghiệm, không mô tả khuôn viên CVP.</p>)}
-          </> : <><h2 id="game-panel-title">Cài đặt</h2><div className="season-setting-block"><span className="season-setting-title">Hiệu ứng mùa / lễ hội</span><div className="season-setting-pills" role="group" aria-label="Hiệu ứng mùa và lễ hội">{SEASON_THEMES.map(theme => <button key={theme.id} type="button" className={`season-pill${seasonTheme === theme.id ? ' active' : ''}`} aria-pressed={seasonTheme === theme.id} onClick={() => setSeasonTheme(theme.id)}><span aria-hidden="true">{theme.icon}</span> {theme.label}</button>)}</div></div><label className="setting"><span><strong>Âm thanh</strong><small>Âm thanh sẽ có trong phiên bản sau.</small></span><input type="checkbox" role="switch" checked={sound} onChange={e => setSound(e.target.checked)} /></label><label className="setting"><span><strong>Giảm chuyển động</strong><small>Hạn chế chuyển động trong giao diện.</small></span><input type="checkbox" role="switch" checked={reducedMotion} onChange={e => setReducedMotion(e.target.checked)} /></label><p className="setting-note">Lựa chọn được lưu trên thiết bị này, nếu trình duyệt cho phép.</p></>}
+          </> : <><h2 id="game-panel-title">Cài đặt</h2><div className="season-setting-block"><span className="season-setting-title">Hiệu ứng mùa / lễ hội</span><div className="season-setting-pills" role="group" aria-label="Hiệu ứng mùa và lễ hội">{SEASON_THEMES.map(theme => <button key={theme.id} type="button" className={`season-pill${seasonTheme === theme.id ? ' active' : ''}`} aria-pressed={seasonTheme === theme.id} onClick={() => setSeasonTheme(theme.id)}><span aria-hidden="true">{theme.icon}</span> {theme.label}</button>)}</div></div><CampusMusicSetting enabled={sound} onChange={setSound} /><label className="setting"><span><strong>Giảm chuyển động</strong><small>Hạn chế chuyển động trong giao diện.</small></span><input type="checkbox" role="switch" checked={reducedMotion} onChange={e => setReducedMotion(e.target.checked)} /></label><p className="setting-note">Lựa chọn được lưu trên thiết bị này, nếu trình duyệt cho phép.</p></>}
         </div></div>}
       </section>}
 
@@ -670,7 +672,7 @@ export function App() {
         />}
       </section>}
 
-      {view === 'settings' && <section className="page-width inner-page narrow"><p className="eyebrow">THEO CÁCH CỦA BẠN</p><h1>Cài <em>đặt.</em></h1><p className="lead">Điều chỉnh trải nghiệm cho thoải mái hơn.</p><div className="panel settings-panel"><h2>Trải nghiệm</h2><div className="season-setting-block"><span className="season-setting-title">Hiệu ứng mùa / lễ hội</span><small className="season-setting-desc">Áp dụng đồng bộ cho cả trang chủ và khuôn viên 2D.</small><div className="season-setting-pills" role="group" aria-label="Hiệu ứng mùa và lễ hội">{SEASON_THEMES.map(theme => <button key={theme.id} type="button" className={`season-pill${seasonTheme === theme.id ? ' active' : ''}`} aria-pressed={seasonTheme === theme.id} onClick={() => setSeasonTheme(theme.id)}><span aria-hidden="true">{theme.icon}</span> {theme.label}</button>)}</div></div><label className="setting"><span><strong>Âm thanh</strong><small>Lưu lựa chọn của bạn; âm thanh sẽ có trong phiên bản sau.</small></span><input type="checkbox" role="switch" checked={sound} onChange={e => setSound(e.target.checked)} /></label><label className="setting"><span><strong>Giảm chuyển động</strong><small>Hạn chế chuyển động trong giao diện.</small></span><input type="checkbox" role="switch" checked={reducedMotion} onChange={e => setReducedMotion(e.target.checked)} /></label><p className="setting-note">Các lựa chọn được lưu trên thiết bị này, nếu trình duyệt cho phép.</p></div></section>}
+      {view === 'settings' && <section className="page-width inner-page narrow"><p className="eyebrow">THEO CÁCH CỦA BẠN</p><h1>Cài <em>đặt.</em></h1><p className="lead">Điều chỉnh trải nghiệm cho thoải mái hơn.</p><div className="panel settings-panel"><h2>Trải nghiệm</h2><div className="season-setting-block"><span className="season-setting-title">Hiệu ứng mùa / lễ hội</span><small className="season-setting-desc">Áp dụng đồng bộ cho cả trang chủ và khuôn viên 2D.</small><div className="season-setting-pills" role="group" aria-label="Hiệu ứng mùa và lễ hội">{SEASON_THEMES.map(theme => <button key={theme.id} type="button" className={`season-pill${seasonTheme === theme.id ? ' active' : ''}`} aria-pressed={seasonTheme === theme.id} onClick={() => setSeasonTheme(theme.id)}><span aria-hidden="true">{theme.icon}</span> {theme.label}</button>)}</div></div><CampusMusicSetting enabled={sound} onChange={setSound} /><label className="setting"><span><strong>Giảm chuyển động</strong><small>Hạn chế chuyển động trong giao diện.</small></span><input type="checkbox" role="switch" checked={reducedMotion} onChange={e => setReducedMotion(e.target.checked)} /></label><p className="setting-note">Các lựa chọn được lưu trên thiết bị này, nếu trình duyệt cho phép.</p></div></section>}
     </main>
 
     {view !== 'play' && view !== 'home' && <footer className="site-footer"><div className="page-width footer-inner"><div><Brand /><p>Dù đi đâu, CVP vẫn là nhà.</p>{privacyLink}</div><div className="footer-status" aria-label="Trạng thái ứng dụng"><p><span className="dot ready" />Giao diện đã sẵn sàng.</p><p role="status"><span className={`dot ${connection === 'connected' ? 'ready' : ''}`} />{messages[connection]}</p></div><p className="independent">CVPverse là dự án độc lập do cộng đồng thực hiện, không phải sản phẩm chính thức của nhà trường.</p></div></footer>}

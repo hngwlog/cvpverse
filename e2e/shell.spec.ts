@@ -88,9 +88,18 @@ test('guest journey, settings and reload', async ({ page }) => {
   await expect(page.getByText('CVP mô phỏng · Hiện trạng chưa xác minh')).toBeVisible();
   await expect(page.getByText('Cổng chính · vị trí mô phỏng')).toBeVisible();
   await page.getByRole('navigation', { name: 'Điều khiển trò chơi' }).getByRole('button', { name: 'Cài đặt' }).click();
+  const music = page.getByRole('switch', { name: 'Nhạc nền' });
+  const audio = page.locator('audio');
+  await expect(music).not.toBeChecked();
+  await expect(audio).toHaveCount(0);
+  await music.check();
+  await expect.poll(() => audio.evaluate(element => element.currentTime)).toBeGreaterThan(0);
   await page.getByRole('switch', { name: /Giảm chuyển động/ }).check();
   await page.reload();
   await page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('button', { name: 'Cài đặt' }).click();
+  await expect(music).toBeChecked();
+  await expect(audio).toHaveCount(0);
+  await music.uncheck();
   await expect(page.getByRole('switch', { name: /Giảm chuyển động/ })).toBeChecked();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(errors).toEqual([]);

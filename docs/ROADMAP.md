@@ -43,7 +43,7 @@
 | M19 | Quality and beta readiness | Reliable staging release candidate | `test: harden CVPverse for closed beta` | Not started |
 | M20 | Staging and closed beta | Deployable staging configuration | `chore(deploy): prepare CVPverse closed beta release` | Not started |
 | M21 | Optional CVP Connect matching | Opt-in safe matching | `feat(connect): add consent-based matching behind feature flag` | Not started |
-| M22 | Release polish and future expansion | Seasonal content and production-ready release checklist | `feat(polish): refine campus experience and release controls` | Manual seasonal themes implemented; pending maintainer QA ([M22 QA](./qa/M22.md)). Remaining M22 scope not started. |
+| M22 | Release polish and future expansion | Seasonal content and production-ready release checklist | `feat(polish): refine campus experience and release controls` | Manual seasonal themes and optional campus background music implemented; pending maintainer QA ([M22 QA](./qa/M22.md)). Remaining M22 polish not covered by this update. |
 
 ## Release gates
 - Local MVP: M00–M08 (M05 fidelity cannot pass without approved references). No backend account or social functionality promised.
