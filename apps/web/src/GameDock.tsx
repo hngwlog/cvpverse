@@ -15,6 +15,7 @@ export type DockTab = 'inventory' | 'info' | 'friends' | 'chat';
 
 interface GameDockProps {
   activeTab: DockTab | null;
+  hideLocalSocial?: boolean;
   onToggleTab: (tab: DockTab | null) => void;
   playerState: LocalPlayerState;
   displayName: string;
@@ -31,6 +32,7 @@ interface GameDockProps {
 
 export function GameDock({
   activeTab,
+  hideLocalSocial,
   onToggleTab,
   playerState,
   displayName,
@@ -110,26 +112,30 @@ export function GameDock({
           <span aria-hidden="true">🪪</span>
           <span>Thông tin</span>
         </button>
-        <button
-          type="button"
-          className={`dock-btn ${activeTab === 'friends' ? 'active' : ''}`}
-          aria-label="Bạn bè"
-          aria-pressed={activeTab === 'friends'}
-          onClick={() => onToggleTab(activeTab === 'friends' ? null : 'friends')}
-        >
-          <span aria-hidden="true">👥</span>
-          <span>Bạn bè</span>
-        </button>
-        <button
-          type="button"
-          className={`dock-btn ${activeTab === 'chat' ? 'active' : ''}`}
-          aria-label="Chat"
-          aria-pressed={activeTab === 'chat'}
-          onClick={() => onToggleTab(activeTab === 'chat' ? null : 'chat')}
-        >
-          <span aria-hidden="true">💬</span>
-          <span>Chat</span>
-        </button>
+        {!hideLocalSocial && (
+          <>
+            <button
+              type="button"
+              className={`dock-btn ${activeTab === 'friends' ? 'active' : ''}`}
+              aria-label="Bạn bè"
+              aria-pressed={activeTab === 'friends'}
+              onClick={() => onToggleTab(activeTab === 'friends' ? null : 'friends')}
+            >
+              <span aria-hidden="true">👥</span>
+              <span>Bạn bè</span>
+            </button>
+            <button
+              type="button"
+              className={`dock-btn ${activeTab === 'chat' ? 'active' : ''}`}
+              aria-label="Chat"
+              aria-pressed={activeTab === 'chat'}
+              onClick={() => onToggleTab(activeTab === 'chat' ? null : 'chat')}
+            >
+              <span aria-hidden="true">💬</span>
+              <span>Chat</span>
+            </button>
+          </>
+        )}
       </div>
 
       {activeTab && (

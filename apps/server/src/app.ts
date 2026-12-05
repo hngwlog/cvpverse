@@ -183,7 +183,7 @@ export function createApp(options: Partial<ServerAppOptions> = {}, multiplayerRo
   const accounts = config.supabaseAuth && registerAccountRoutes(app, config.supabaseAuth, allowWrite, safety);
   if (safety && accounts) multiplayer?.bindAccounts(accounts.roomAccount);
   registerSafetyRoutes(app, safety, config.supabaseAuth?.webOrigin, multiplayer,
-    accounts ? accounts.readSession : async () => null, accounts ? accounts.revoke : () => {}, options.safetyHelpUrl);
+    accounts ? accounts.readSession : async () => null, accounts ? accounts.revoke : () => {}, options.safetyHelpUrl, options.communityChat);
 
   app.get(AUTH_SESSION_PATH, (request, response) => {
     const token = parseCookie(request.headers.cookie, SESSION_COOKIE);

@@ -1,9 +1,11 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import type { Express, Request, Response } from 'express';
 import {
-  ACCOUNT_CONTEXT_HEADER, SAFETY_DECISIONS, SAFETY_DECISION_REASONS, SAFETY_RELATIONSHIPS, SAFETY_REPORT_REASONS,
-  isAccountId, isMultiplayerRecord, isMultiplayerToken,
+  ACCOUNT_CONTEXT_HEADER, COMMUNITY_CHAT_PATH, SAFETY_DECISIONS, SAFETY_DECISION_REASONS, SAFETY_RELATIONSHIPS, SAFETY_REPORT_REASONS,
+  isAccountId, isChatText, isMultiplayerRecord, isMultiplayerToken,
 } from '@cvpverse/shared';
+import { publicChatSnapshot, readChatGuest, readChatInput } from './chat.js';
+import type { CommunityChatOptions } from './config.js';
 import type { ReturnTypeOfMultiplayer } from './multiplayer.js';
 
 export type SafetySession = { userId: string; revision: number };
@@ -20,21 +22,24 @@ export interface SafetyState {
 
 export interface SafetyStore {
   call(action: string, actor: string | null, data?: object): Promise<unknown>;
+  chat?(action: string, actor: string | null, data?: object): Promise<unknown>;
 }
 
 export function createSafetyStore(url: string, key: string): SafetyStore {
+  async function rpc(name: string, action: string, actor: string | null, data = {}) {
+    const headers = new Headers({ apikey: key, 'Content-Type': 'application/json' });
+    if (!key.startsWith('sb_secret_')) headers.set('Authorization', `Bearer ${key}`);
+    const response = await fetch(new URL(`/rest/v1/rpc/${name}`, url), {
+      method: 'POST', headers, body: JSON.stringify({ p_action: action, p_actor: actor, p_data: data }),
+      signal: AbortSignal.timeout(5_000), redirect: 'error',
+    });
+    if (response.ok) return response.json();
+    await response.body?.cancel();
+    throw new Error('Safety data unavailable');
+  }
   return {
-    async call(action, actor, data = {}) {
-      const headers = new Headers({ apikey: key, 'Content-Type': 'application/json' });
-      if (!key.startsWith('sb_secret_')) headers.set('Authorization', `Bearer ${key}`);
-      const response = await fetch(new URL('/rest/v1/rpc/cvp_safety', url), {
-        method: 'POST', headers, body: JSON.stringify({ p_action: action, p_actor: actor, p_data: data }),
-        signal: AbortSignal.timeout(5_000), redirect: 'error',
-      });
-      if (response.ok) return response.json();
-      await response.body?.cancel();
-      throw new Error('Safety data unavailable');
-    },
+    call: (action, actor, data) => rpc('cvp_safety', action, actor, data),
+    chat: (action, actor, data) => rpc('cvp_chat', action, actor, data),
   };
 }
 
@@ -79,41 +84,42 @@ export function registerSafetyRoutes(
   store: SafetyStore | undefined,
   webOrigin: string | undefined,
   multiplayer: ReturnTypeOfMultiplayer | undefined,
-  readSession: (request: Request) => Promise<(SafetySession & { state: SafetyState | null }) | null>,
+  readSession: (request: Request) => Promise<(SafetySession & { state: SafetyState | null; active: () => boolean }) | null>,
   revoke: (userId: string, revision: number) => void,
   privacyHelpUrl?: string,
+  communityChat?: CommunityChatOptions,
 ) {
-  // M11 has no activation path for social features, even for verified adults and moderators.
+  const chatEnabled = Boolean(communityChat?.enabled && store?.chat && webOrigin);
   app.get('/api/safety/features', (_request, response) => {
-    response.json({ available: Boolean(store && webOrigin), chat: false, friends: false,
+    response.json({ available: Boolean(store && webOrigin), chat: chatEnabled, friends: false,
       publicUgc: false, matching: false, rewards: false, ...(privacyHelpUrl ? { privacyHelpUrl } : {}) });
   });
   if (!store || !webOrigin) return;
   const handleKey = randomBytes(32);
-  const buckets = new Map<string, number>();
-  let rateReset = 0;
 
-  function allowed(key: string, limit: number) {
-    const now = Date.now();
-    if (now >= rateReset) {
-      rateReset = now + 60_000;
-      buckets.clear();
-    }
-    const count = buckets.get(key) ?? 0;
-    if (count >= limit || (!count && buckets.size >= 4_096)) return false;
-    buckets.set(key, count + 1);
-    return true;
+  function rateLimiter() {
+    const buckets = new Map<string, number>();
+    let reset = 0;
+    return (key: string, limit: number) => {
+      const now = Date.now();
+      if (now >= reset) {
+        reset = now + 60_000;
+        buckets.clear();
+      }
+      const count = buckets.get(key) ?? 0;
+      if (count >= limit || (!count && buckets.size >= 4_096)) return false;
+      buckets.set(key, count + 1);
+      return true;
+    };
   }
+  const allowed = rateLimiter();
+  const allowChatRead = rateLimiter();
+  const allowChatWrite = rateLimiter();
 
-  app.use('/api/safety', (request, response, next) => {
-    if (request.method === 'POST' && (request.get('origin') !== webOrigin || !request.is('application/json'))) {
-      return fail(response, 403);
-    }
-    if (!allowed(`ip:${request.ip}`, 120)) return fail(response, 429);
-    next();
-  });
+  const sameOriginJson = (request: Request) =>
+    request.get('origin') === webOrigin && request.is('application/json');
 
-  async function account(request: Request, response: Response) {
+  async function account(request: Request, response: Response, limit = allowed, maxCalls = 40) {
     const session = await readSession(request);
     if (!session?.state) {
       fail(response, 401);
@@ -124,12 +130,64 @@ export function registerSafetyRoutes(
       fail(response, 409);
       return null;
     }
-    if (!allowed(`account:${session.userId}`, 40)) {
+    if (!limit(`account:${session.userId}`, maxCalls)) {
       fail(response, 429);
       return null;
     }
     return { ...session, state: session.state };
   }
+
+  // Refresh authorization on every snapshot, including the first one after reconnect.
+  app.post(COMMUNITY_CHAT_PATH, async (request, response) => {
+    if (!chatEnabled || !store.chat) return fail(response, 404);
+    if (!sameOriginJson(request)) return fail(response, 403);
+    const key = `ip:${request.ip}`;
+    const body: unknown = request.body;
+    const admitted = isMultiplayerRecord(body) && body.action === 'read'
+      ? allowChatRead(key, 720) : allowChatWrite(key, 120);
+    if (!admitted) return fail(response, 429);
+    const input = readChatInput(body);
+    if (!input) return fail(response, 400);
+    if (input.action === 'read' && input.token) {
+      if (!communityChat?.guestRead) return fail(response, 403);
+      const viewer = readChatGuest(request, multiplayer, input.token);
+      if (!viewer) return fail(response, 403);
+      if (!allowChatRead(viewer.subject, 30)) return fail(response, 429);
+      const result = await store.chat('read', null, { hidden: viewer.hidden });
+      const current = readChatGuest(request, multiplayer, input.token);
+      if (!current || current.hidden.join() !== viewer.hidden.join()) return fail(response, 409);
+      if (accept(result, response)) response.json(publicChatSnapshot(result, false));
+      return;
+    }
+
+    const session = input.action === 'read'
+      ? await account(request, response, allowChatRead, 30)
+      : await account(request, response, allowChatWrite, 24);
+    if (!session) return;
+    if (session.state.membership !== 'verified' || session.state.ageEligibility !== 'adult') {
+      return fail(response, 403);
+    }
+    const { action, ...data } = input;
+    const result = await store.chat(action, session.userId, { ...data, revision: session.revision });
+    if (!session.active()) return fail(response, 401);
+    if (!accept(result, response)) return;
+    if (action === 'read') {
+      response.json(publicChatSnapshot(result, true));
+      return;
+    }
+    if (result.ok !== true) throw new Error('Invalid chat action response');
+    if ((action === 'block' || action === 'mute') && typeof result.subject === 'string'
+      && result.subject.startsWith('account:') && isAccountId(result.subject.slice(8))) {
+      await multiplayer?.refreshRelationships(`account:${session.userId}`, result.subject);
+    }
+    response.json({ ok: true });
+  });
+
+  app.use('/api/safety', (request, response, next) => {
+    if (request.method === 'POST' && !sameOriginJson(request)) return fail(response, 403);
+    if (!allowed(`ip:${request.ip}`, 120)) return fail(response, 429);
+    next();
+  });
 
   app.get('/api/safety/access', async (request, response) => {
     const session = await account(request, response);
@@ -147,9 +205,20 @@ export function registerSafetyRoutes(
       if (!Array.isArray(value) || !value.every(isMultiplayerRecord)) throw new Error('Invalid queue');
       return value;
     };
+    const reports = rows(result.reports);
+    const chatIds = reports.filter(report => report.mapId === 'community-chat').map(report => report.id);
+    const evidence = new Map<unknown, string>();
+    if (chatIds.length && store.chat) {
+      const value = await store.chat('evidence', session.userId, { revision: session.revision, ids: chatIds });
+      if (!accept(value, response)) return;
+      for (const row of rows(value.reports)) {
+        if (isChatText(row.chatText)) evidence.set(row.id, row.chatText);
+      }
+    }
+    if (!session.active()) return fail(response, 401);
     response.json({
-      reports: rows(result.reports).map(({ id, reason, createdAt, mapId, targetAlias }) =>
-        ({ id, reason, createdAt, mapId, targetAlias })),
+      reports: reports.map(({ id, reason, createdAt, mapId, targetAlias }) =>
+        ({ id, reason, createdAt, mapId, targetAlias, ...(evidence.has(id) ? { chatText: evidence.get(id) } : {}) })),
       deletions: rows(result.deletions).map(({ id, createdAt }) => ({ id, createdAt })),
     });
   });

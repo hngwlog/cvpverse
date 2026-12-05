@@ -25,6 +25,7 @@ export interface CloudServerOptions {
 export type ServerAppOptions = AuthServerOptions & CloudServerOptions & {
   supabaseAuth: SupabaseAuthOptions | null;
   safetyHelpUrl?: string;
+  communityChat?: CommunityChatOptions;
 };
 
 export function readConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
@@ -175,4 +176,15 @@ export function readSafetyOptions(env: NodeJS.ProcessEnv = process.env) {
     if (url.username || url.password) throw new Error('CVP_SAFETY_HELP_URL must not include credentials');
   }
   return { key, help: help ?? undefined };
+}
+
+export interface CommunityChatOptions {
+  enabled: boolean;
+  guestRead: boolean;
+}
+
+export function readCommunityChatOptions(env: NodeJS.ProcessEnv = process.env): CommunityChatOptions {
+  const enabled = ['development', 'test'].includes(env.NODE_ENV ?? '')
+    && readBooleanFlag(env.CVP_COMMUNITY_CHAT, 'CVP_COMMUNITY_CHAT', false);
+  return { enabled, guestRead: enabled && readBooleanFlag(env.CVP_COMMUNITY_CHAT_GUEST_READ, 'CVP_COMMUNITY_CHAT_GUEST_READ', false) };
 }

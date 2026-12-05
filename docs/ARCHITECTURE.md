@@ -59,3 +59,9 @@ Colyseus 0.16 runs alongside Express in development/test. Vite proxies HTTP admi
 Express tái sử dụng cookie M09 và phiên/ghế M10. Khi cấu hình M11, phiên tài khoản mang thế hệ phiên từ PostgreSQL; thay đổi thế hệ vô hiệu hóa phiên cũ và cấm ứng dụng từ chối phiên mới. Mã avatar tạm chỉ được phân giải trong phòng hiện tại. Snapshot lọc chặn hai chiều và tắt tiếng một chiều theo từng người nhận; không gửi định danh tài khoản, vai trò, tuổi, quan hệ hoặc bằng chứng. WebSocket kiểm tra quyền xuyên suốt vòng đời và thu hồi ngay trong cùng tiến trình.
 
 Dữ liệu an toàn nằm trong schema riêng có RLS và không cấp bảng cho client. Chỉ Express gọi RPC bằng khóa server; giới hạn đầu vào và quyền ở cả Express và RPC. Quyết định, mã lý do, thay đổi hạn chế và audit dùng cùng giao dịch SQL. Quan hệ giữa hai tài khoản bền vững; liên quan tới khách thì theo phiên tạm, không có dấu vân tay. Hồ sơ M09 giữ quyền sở hữu RLS và thêm ràng buộc cấm. Không có mở tính năng xã hội; xem [QA M11](./qa/M11.md) và [quy trình vận hành](./PRIVACY_AND_SAFETY.md).
+
+## M12 kênh cộng đồng (phạm vi một phần)
+
+HUD React giữ kênh và bản nháp trong phiên chơi, độc lập với cảnh Phaser và phòng Colyseus. Khi mở, HUD lấy snapshot đã lọc tối đa 50 tin qua Express khoảng mỗi 3 giây; đây là một kênh chung chứ không thuê bao phòng hay định vị người chơi. Mỗi lần đọc/gửi kiểm tra lại phiên M09/M11 (hoặc phiên Khách M10 chỉ đọc đã được bật riêng), rồi PostgreSQL kiểm tra lại quyền tài khoản, lọc quan hệ và giới hạn thao tác. Snapshot thay thế luồng cũ; lần thử lại một lần gửi giữ mã idempotency, khác với mã công khai của tin. Không giữ hàng gửi tự động khi mất mạng.
+
+Chat lưu trong schema M11 riêng; báo cáo tái dùng hàng đợi và quyết định M11, có tham chiếu đến tin thay vì sao chép nội dung. Chỉ bật bằng cờ dev/test, mặc định tắt; xem [QA M12](./qa/M12.md) và [lưu giữ thử nghiệm](./PRIVACY_AND_SAFETY.md#quy-trình-m12-thử-nội-bộ-chưa-duyệt-beta).

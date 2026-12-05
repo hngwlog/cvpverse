@@ -485,6 +485,17 @@ export function createMultiplayer() {
     return peer?.detach && valid(peer) ? peer : undefined;
   }
 
+  function chatGuestVisibility(token: string) {
+    const viewer = safetyPeer(token);
+    if (!viewer || viewer.account) return null;
+    const hidden = new Set([...viewer.blocks, ...viewer.mutes]);
+    for (const peer of guests.values()) {
+      if (peer.account && !canSee(viewer, peer)) hidden.add(peer.subject);
+    }
+    return { subject: viewer.subject, hidden: [...hidden].filter(id => id.startsWith('account:'))
+      .map(id => id.slice(8)).sort() };
+  }
+
   function safetyTarget(peer: Guest, id: string, undo: boolean) {
     if (!peer.detach || !valid(peer)) return undefined;
     if (undo) return peer.knownTargets.get(id);
@@ -530,7 +541,7 @@ export function createMultiplayer() {
   }
 
   return {
-    router, attach, beginBlock, safetyPeer, safetyTarget, rememberTarget, setRelationship, refreshRelationships, revokeSubject,
+    router, attach, beginBlock, safetyPeer, chatGuestVisibility, safetyTarget, rememberTarget, setRelationship, refreshRelationships, revokeSubject,
     bindAccounts: (reader: typeof readAccount) => { readAccount = reader; },
   };
 }

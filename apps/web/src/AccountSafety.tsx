@@ -16,6 +16,11 @@ const ACTION_LABELS = {
 const REPORT_ACTIONS = ['dismiss', 'revoke', 'ban'] as const;
 const DELETION_ACTIONS = ['complete_deletion', 'dismiss_deletion'] as const;
 const queueDate = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
+const reportSource = {
+  'campus-cvp': 'Sân trường',
+  'room-lobby': 'Đại sảnh chính',
+  'community-chat': 'Chat · Sân trường CVP',
+};
 
 function displayError(error: unknown) {
   return error instanceof Error ? error.message : 'Không thể hoàn tất thao tác lúc này.';
@@ -119,10 +124,13 @@ function ModeratorQueue({ accountId }: { accountId: string }) {
     {message && <p role="status">{message}</p>}
     {queue && (
       <>
-        {listSection('Báo cáo trong phòng', !queue.reports.length, queue.reports.map(report => (
+        {listSection('Báo cáo người chơi', !queue.reports.length, queue.reports.map(report => (
           <li key={report.id}>
             <p><strong>{report.targetAlias}</strong> · {REPORT_REASONS[report.reason]}</p>
-            <p>{report.mapId === 'campus-cvp' ? 'Sân trường' : 'Đại sảnh chính'} · <time dateTime={report.createdAt}>{queueDate.format(new Date(report.createdAt))}</time></p>
+            <p>{reportSource[report.mapId]} · <time dateTime={report.createdAt}>{queueDate.format(new Date(report.createdAt))}</time></p>
+            {report.mapId === 'community-chat' && (report.chatText === undefined
+              ? <p>Không còn nội dung tin nhắn để đối chiếu.</p>
+              : <blockquote className="community-chat-evidence">{report.chatText}</blockquote>)}
             <DecisionForm label={`Quyết định cho báo cáo về ${report.targetAlias}`} actions={REPORT_ACTIONS} busy={busy}
               onDecision={(action, reason) => decide(report.id, action, reason)} />
           </li>

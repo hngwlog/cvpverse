@@ -504,6 +504,8 @@ export function App() {
           multiplayer={multiplayer}
           multiplayerAccountId={multiplayerSession?.accountId}
           roomSafetyEnabled={safetyAvailable}
+          communityChatEnabled={safetyFeatures?.chat === true}
+          communityChatAccountId={googleAccount?.identity.id}
           guestName={activeBaseName}
           cohortTag={activeShortTag || undefined}
           roleLabel={googleAccount ? 'Tài khoản CVPverse' : account ? 'Tài khoản thử nghiệm' : roleLabel(guestProfile.role)}

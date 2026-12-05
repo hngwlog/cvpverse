@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readAuthOptions, readCloudOptions, readConfig, readSafetyOptions, readSupabaseAuthOptions } from '../src/config.js';
+import { readAuthOptions, readCloudOptions, readCommunityChatOptions, readConfig, readSafetyOptions, readSupabaseAuthOptions } from '../src/config.js';
 
 describe('server configuration', () => {
   it('uses local development defaults', () => {
@@ -110,4 +110,12 @@ it('accepts only server-side keys and credential-free HTTPS help links for M11',
   expect(() => readSafetyOptions({ CVP_SAFETY_SERVICE_KEY: 'sb_publishable_fixture' })).toThrow('server-only');
   expect(() => readSafetyOptions({ CVP_SAFETY_HELP_URL: 'https://fixture:secret@help.invalid' })).toThrow('credentials');
   expect(() => readSafetyOptions({ CVP_SAFETY_HELP_URL: 'http://help.invalid' })).toThrow('https://');
+});
+
+it('keeps M12 disabled by default and in production, and gates guest reading separately', () => {
+  expect(readCommunityChatOptions({ NODE_ENV: 'test' })).toEqual({ enabled: false, guestRead: false });
+  expect(readCommunityChatOptions({ NODE_ENV: 'production', CVP_COMMUNITY_CHAT: 'true' })).toEqual({ enabled: false, guestRead: false });
+  expect(readCommunityChatOptions({ NODE_ENV: 'test', CVP_COMMUNITY_CHAT: 'true' })).toEqual({ enabled: true, guestRead: false });
+  expect(readCommunityChatOptions({ NODE_ENV: 'test', CVP_COMMUNITY_CHAT: 'true', CVP_COMMUNITY_CHAT_GUEST_READ: 'true' }))
+    .toEqual({ enabled: true, guestRead: true });
 });

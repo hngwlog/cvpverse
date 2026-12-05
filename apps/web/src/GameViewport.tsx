@@ -7,6 +7,7 @@ import type { ActiveInteraction, GameHandle } from './game/mountGame';
 import type { RoomSafetyRoster } from './game/multiplayer';
 import type { NpcDialogue } from './game/npcs';
 import { RoomSafety } from './RoomSafety';
+import { CommunityChat } from './CommunityChat';
 import {
   ITEM_CATALOG,
   formatClockNow,
@@ -51,6 +52,8 @@ export function GameViewport({
   multiplayer = false,
   multiplayerAccountId,
   roomSafetyEnabled = false,
+  communityChatEnabled = false,
+  communityChatAccountId,
   guestName,
   cohortTag,
   roleLabel,
@@ -67,6 +70,8 @@ export function GameViewport({
   multiplayer?: boolean;
   multiplayerAccountId?: string;
   roomSafetyEnabled?: boolean;
+  communityChatEnabled?: boolean;
+  communityChatAccountId?: string;
   guestName?: string;
   cohortTag?: string;
   roleLabel?: string;
@@ -89,6 +94,7 @@ export function GameViewport({
   const [networkStatus, setNetworkStatus] = useState({ message: 'Đang kết nối…', peers: 0 });
   const [safetyRoster, setSafetyRoster] = useState<RoomSafetyRoster | null>(null);
   const [safetyOpen, setSafetyOpen] = useState(false);
+  const [relationshipRevision, setRelationshipRevision] = useState(0);
   const [stairsOpen, setStairsOpen] = useState(false);
   const [dockTab, setDockTab] = useState<DockTab | null>(null);
   const [activeDialogue, setActiveDialogue] = useState<NpcDialogue | null>(null);
@@ -108,7 +114,9 @@ export function GameViewport({
   const [attempt, setAttempt] = useState(0);
   const [stick, setStick] = useState({ x: 0, y: 0 });
   const [systemReducedMotion, setSystemReducedMotion] = useState(() => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const effectiveActive = active && !stairsOpen && !activeDialogue && !activeSport && dockTab !== 'chat'
+  const activeDockTab = communityChatEnabled && (dockTab === 'chat' || dockTab === 'friends') ? null : dockTab;
+  const getGuestChatToken = useCallback(() => gameRef.current?.getGuestChatToken?.(), []);
+  const effectiveActive = active && !stairsOpen && !activeDialogue && !activeSport && activeDockTab !== 'chat'
     && !(multiplayer && roomSafetyEnabled && safetyOpen);
   const activeRef = useRef(effectiveActive);
   activeRef.current = effectiveActive;
@@ -412,6 +420,7 @@ export function GameViewport({
           const submit = gameRef.current?.submitRoomSafety;
           if (!submit) throw new Error('Không còn kết nối với phòng.');
           await submit(id, action);
+          if (action.action !== 'report') setRelationshipRevision(value => value + 1);
         }}
       />}
       {status === 'ready' && !isInterior && mapId === 'campus-cvp' && landmark && (
@@ -725,6 +734,10 @@ export function GameViewport({
           <button type="button" onClick={() => setNotice(null)} aria-label="Đóng thông báo">×</button>
         </p>
       )}
+      {communityChatEnabled && (communityChatAccountId || (multiplayer && !multiplayerAccountId)) && (
+        <CommunityChat key={communityChatAccountId ?? 'guest'} accountId={communityChatAccountId}
+          getGuestToken={getGuestChatToken} relationshipRevision={relationshipRevision} />
+      )}
     </div>
     {status === 'ready' && interaction && !stairsOpen && !activeDialogue && !activeSport && (
       <button
@@ -757,7 +770,8 @@ export function GameViewport({
     )}
     {!multiplayer && status === 'ready' && !stairsOpen && !activeSport && (
       <GameDock
-        activeTab={dockTab}
+        activeTab={activeDockTab}
+        hideLocalSocial={communityChatEnabled}
         onToggleTab={setDockTab}
         playerState={playerState}
         displayName={guestName || 'Người bạn'}

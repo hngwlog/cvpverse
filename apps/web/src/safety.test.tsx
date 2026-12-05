@@ -143,4 +143,30 @@ describe('công cụ an toàn M11', () => {
     }));
     expect(container.textContent).toContain('Đã bỏ chặn.');
   });
+
+  it('displays community chat evidence as text and lets a moderator close the report', async () => {
+    const evidence = '<img src=x onerror=alert(1)>';
+    const fetcher = vi.fn(async (path: string) => {
+      if (path.endsWith('/access')) return Response.json({ moderator: true });
+      if (path.endsWith('/queue')) return Response.json({
+        reports: [{ id: rowId, targetAlias: 'Người chơi AABBCCDD', reason: 'harassment',
+          mapId: 'community-chat', createdAt: '2026-12-05T09:00:00Z', chatText: evidence }],
+        deletions: [],
+      });
+      return Response.json({ ok: true });
+    });
+    vi.stubGlobal('fetch', fetcher);
+    await render(<AccountSafety accountId={accountId} />);
+    await openDetails('Hàng đợi kiểm duyệt');
+    await click('Tải hàng đợi');
+    expect(container.textContent).toContain('Chat · Sân trường CVP');
+    expect(container.querySelector('blockquote')?.textContent).toBe(evidence);
+    expect(container.querySelector('blockquote img')).toBeNull();
+    await select('Mã lý do quyết định', 'confirmed');
+    await click('Đóng báo cáo');
+    expect(fetcher).toHaveBeenLastCalledWith('/api/safety/decision', expect.objectContaining({
+      body: JSON.stringify({ id: rowId, action: 'dismiss', reason: 'confirmed' }),
+    }));
+    expect(container.querySelector('blockquote')).toBeNull();
+  });
 });

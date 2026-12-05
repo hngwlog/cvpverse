@@ -112,6 +112,7 @@ export type GameHandle = {
   setClassSlot: (slot: ClassSlotNumber) => void;
   setSeason?: (season: SeasonThemeId) => void;
   submitRoomSafety?: MultiplayerConnection['submitSafety'];
+  getGuestChatToken?: MultiplayerConnection['getGuestChatToken'];
   destroy: () => void;
 };
 
@@ -1368,6 +1369,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
   }
   return {
     submitRoomSafety: multiplayer?.submitSafety,
+    getGuestChatToken: multiplayer?.getGuestChatToken,
     setInput(vector) {
       touch = active ? normalize(vector) : { x: 0, y: 0 };
       if (touch.x || touch.y) sceneHandle?.clearPath();

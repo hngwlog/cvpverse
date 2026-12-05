@@ -33,7 +33,7 @@
 | M09 | Database and authentication | Google sign-in + persistent private profile | `feat(auth): add Supabase authentication and persistent profiles` | Implemented; [pending manual QA and real OAuth verification](./qa/M09.md) |
 | M10 | Realtime rooms | Two browsers see each other | `feat(multiplayer): synchronize authoritative campus rooms` | Implemented for the campus and main lobby; [pending manual QA](./qa/M10.md) |
 | M11 | Safety and administration | Reports, blocks and role-based admin | `feat(safety): establish moderation and access controls` | Implemented; [pending manual QA and Supabase integration verification](./qa/M11.md) |
-| M12 | Chat and friend groups | Realtime room chat and friend interactions | `feat(social): add moderated chat and friend connections` | Not started |
+| M12 | Community chat (partial scope) | One moderated channel: Sân trường CVP | `feat(social): add moderated campus chat` | Chat implemented, flag off; [pending manual QA and operations review](./qa/M12.md). Private groups, friends, emotes, social cards, DMs and media deferred. |
 | M13 | Class communities | Class hub and controlled chalkboard | `feat(community): add class hubs and shared chalkboards` | Not started |
 | M14 | Memories and album | Class album, time capsule, memory wall | `feat(memories): add private albums and time capsules` | Not started |
 | M15 | First minigame | Campus football keep-up challenge | `feat(games): add football minigame and score validation` | Not started |

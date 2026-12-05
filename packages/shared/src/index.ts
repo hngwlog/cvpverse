@@ -1,5 +1,6 @@
 export * from './multiplayer.js';
 export * from './safety.js';
+export * from './chat.js';
 
 export const HEALTH_PATH = '/health';
 export const AUTH_CONFIG_PATH = '/api/auth/config';

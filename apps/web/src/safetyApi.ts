@@ -1,6 +1,6 @@
 import {
-  ACCOUNT_CONTEXT_HEADER, isAccountId, isMultiplayerMapId, isMultiplayerRecord,
-  type DecisionAction, type DecisionReason, type ReportReason, type RoomSafetyAction,
+  ACCOUNT_CONTEXT_HEADER, CHAT_TEXT_LIMIT, isAccountId, isMultiplayerMapId, isMultiplayerRecord,
+  type DecisionAction, type DecisionReason, type MultiplayerMapId, type ReportReason, type RoomSafetyAction,
 } from '@cvpverse/shared';
 export type { DecisionAction, DecisionReason, ReportReason, RoomSafetyAction } from '@cvpverse/shared';
 
@@ -61,6 +61,7 @@ function ensureSuccess(response: Response) {
 
 export interface SafetyFeatures {
   available: boolean;
+  chat?: boolean;
   privacyHelpUrl?: string;
 }
 
@@ -77,7 +78,7 @@ export async function fetchSafetyFeatures(signal: AbortSignal): Promise<SafetyFe
   if (!response.ok) return { available: false };
   const value: unknown = await response.json();
   return isMultiplayerRecord(value)
-    ? { available: value.available === true, privacyHelpUrl: safeHelpUrl(value.privacyHelpUrl) }
+    ? { available: value.available === true, chat: value.chat === true, privacyHelpUrl: safeHelpUrl(value.privacyHelpUrl) }
     : { available: false };
 }
 
@@ -111,11 +112,18 @@ export async function fetchModerationQueue(accountId: string, signal: AbortSigna
   }
   return {
     reports: value.reports.map((report: unknown) => {
-      if (!isMultiplayerRecord(report) || !isReportReason(report.reason)
-        || !isMultiplayerMapId(report.mapId) || !isRoomAlias(report.targetAlias)) {
+      if (!isMultiplayerRecord(report) || !isReportReason(report.reason) || !isRoomAlias(report.targetAlias)
+        || (report.chatText !== undefined && report.chatText !== null
+          && (report.mapId !== 'community-chat' || typeof report.chatText !== 'string' || report.chatText.length > CHAT_TEXT_LIMIT * 2))) {
         throw new Error('Báo cáo có dữ liệu không hợp lệ.');
       }
-      return { ...readQueueItem(report), reason: report.reason, mapId: report.mapId, targetAlias: report.targetAlias };
+      const mapId: MultiplayerMapId | 'community-chat' | null = report.mapId === 'community-chat' || isMultiplayerMapId(report.mapId)
+        ? report.mapId : null;
+      if (!mapId) throw new Error('Nguồn báo cáo không hợp lệ.');
+      return {
+        ...readQueueItem(report), reason: report.reason, mapId, targetAlias: report.targetAlias,
+        chatText: typeof report.chatText === 'string' ? report.chatText : undefined,
+      };
     }),
     deletions: value.deletions.map(readQueueItem),
   };
