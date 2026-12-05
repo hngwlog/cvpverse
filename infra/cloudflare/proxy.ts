@@ -1,5 +1,7 @@
 export interface PagesProxyEnv {
   BACKEND_ORIGIN?: string;
+  CVP_EDGE_KEY?: string;
+  CVP_EDGE_WEB_ORIGIN?: string;
 }
 
 export interface PagesProxyContext {
@@ -28,6 +30,7 @@ const FORWARDED_RESPONSE_HEADERS = [
   'vary',
   'x-content-type-options',
 ] as const;
+const CVP_COOKIES = new Set(['cvp_session', 'cvp_account', 'cvp_oauth_verifier', '__Host-cvp_account', '__Host-cvp_oauth_verifier']);
 
 function parseBackendOrigin(raw: string | undefined): URL | null {
   if (!raw || !raw.trim()) return null;
@@ -43,7 +46,7 @@ function parseBackendOrigin(raw: string | undefined): URL | null {
   if (parsed.protocol !== 'https:' && !isLocalDev) {
     return null;
   }
-  if (parsed.pathname !== '/' || parsed.search || parsed.hash) {
+  if (parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) {
     return null;
   }
   return parsed;
@@ -69,18 +72,38 @@ export async function proxyToBackend(
   }
 
   const incomingUrl = new URL(context.request.url);
-  if (incomingUrl.pathname !== '/health' && !incomingUrl.pathname.startsWith('/api/')) {
+  const edgeKey = context.env.CVP_EDGE_KEY;
+  if (edgeKey) {
+    const webOrigin = parseBackendOrigin(context.env.CVP_EDGE_WEB_ORIGIN);
+    if (webOrigin?.protocol !== 'https:' || backendOrigin.protocol !== 'https:') {
+      return jsonError(503, 'Protected proxy requires exact HTTPS origins.');
+    }
+    if (incomingUrl.origin !== webOrigin.origin) return jsonError(403, 'Origin not allowed.');
+  }
+  const socketPath = /^\/multiplayer(\/[\w-]{1,32}\/[\w-]{1,32})$/.exec(incomingUrl.pathname)?.[1];
+  const upgrade = context.request.headers.get('upgrade')?.toLowerCase() === 'websocket';
+  if (!socketPath && (upgrade || (incomingUrl.pathname !== '/health' && incomingUrl.pathname !== '/ready' && !incomingUrl.pathname.startsWith('/api/')))) {
     return jsonError(404, 'Not found');
   }
+  if (socketPath && (!upgrade || context.request.method !== 'GET')) return jsonError(426, 'WebSocket upgrade required.');
+  if (socketPath && context.request.headers.get('origin') !== incomingUrl.origin) return jsonError(403, 'Origin not allowed.');
 
-  const upstreamUrl = new URL(`${incomingUrl.pathname}${incomingUrl.search}`, backendOrigin);
+  const upstreamUrl = new URL(backendOrigin);
+  upstreamUrl.pathname = socketPath ?? incomingUrl.pathname;
+  upstreamUrl.search = incomingUrl.search;
   const upstreamHeaders = new Headers();
   for (const name of FORWARDED_REQUEST_HEADERS) {
+    if (socketPath && name !== 'origin') continue;
     const value = context.request.headers.get(name);
     if (value !== null) {
-      upstreamHeaders.set(name, value);
+      if (name === 'cookie') {
+        const cookies = value.split(';').map(cookie => cookie.trim()).filter(cookie => CVP_COOKIES.has(cookie.split('=', 1)[0] ?? ''));
+        if (cookies.length) upstreamHeaders.set(name, cookies.join('; '));
+      } else upstreamHeaders.set(name, value);
     }
   }
+  if (edgeKey) upstreamHeaders.set('x-cvp-edge-key', edgeKey);
+  if (socketPath) upstreamHeaders.set('upgrade', 'websocket');
   upstreamHeaders.set('x-forwarded-host', incomingUrl.host);
   upstreamHeaders.set('x-forwarded-proto', incomingUrl.protocol.replace(':', ''));
   const clientIp = context.request.headers.get('cf-connecting-ip');
@@ -98,6 +121,8 @@ export async function proxyToBackend(
       body: hasBody ? context.request.body : undefined,
       redirect: 'manual',
     });
+    // The Workers response carries the upgraded socket; rebuilding it would discard it.
+    if (socketPath && upstreamResponse.status === 101) return upstreamResponse;
 
     const responseHeaders = new Headers();
     for (const name of FORWARDED_RESPONSE_HEADERS) {

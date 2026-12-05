@@ -1,6 +1,7 @@
 import {
   AUTH_GOOGLE_PATH,
   HEALTH_PATH,
+  MULTIPLAYER_FEATURES_PATH,
   isHealthResponse,
   normalizeAlias,
   type AuthConfigResponse,
@@ -177,6 +178,20 @@ export function App() {
 
   const [gamePanel, setGamePanel] = useState<'help' | 'settings' | null>(null);
   const [multiplayerSession, setMultiplayerSession] = useState<{ accountId?: string } | null>(null);
+  const [hostedMultiplayer, setHostedMultiplayer] = useState(false);
+  useEffect(() => {
+    if (import.meta.env.DEV) return;
+    const controller = new AbortController();
+    void fetch(MULTIPLAYER_FEATURES_PATH, { signal: controller.signal, cache: 'no-store' })
+      .then(async response => {
+        const data: unknown = response.ok ? await response.json() : null;
+        if (!controller.signal.aborted && data && typeof data === 'object' && 'enabled' in data && data.enabled === true) {
+          setHostedMultiplayer(true);
+        }
+      })
+      .catch(() => { /* Playing alone remains available. */ });
+    return () => controller.abort();
+  }, []);
   const [safetyFeatures, setSafetyFeatures] = useState<SafetyFeatures | null>(null);
   const multiplayer = multiplayerSession !== null;
   const safetyAvailable = safetyFeatures?.available === true;
@@ -523,7 +538,7 @@ export function App() {
             </span>
           </div>
           <nav aria-label="Điều khiển trò chơi" className="game-actions">
-            {import.meta.env.DEV && campusPreview && (
+            {campusPreview && (import.meta.env.DEV || hostedMultiplayer) && (
               <button type="button" disabled={!multiplayer && Boolean(googleAccount) && !safetyFeatures}
                 onClick={() => setMultiplayerSession(multiplayer ? null : {
                   // Pin the account context until the player explicitly leaves this play session.
@@ -557,13 +572,13 @@ export function App() {
                 <span className="quick-rooms-label">Không gian trong nhà (mô phỏng):</span>
                 <div className="quick-rooms-row">
                   <button type="button" className="setup-pill" onClick={() => { gameViewportRef.current?.enterRoom('room-lobby', 'from-campus', { floor: 1 }); setGamePanel(null); }}>Đại sảnh chính</button>
-                  <button type="button" className="setup-pill" onClick={() => { gameViewportRef.current?.enterRoom('room-garage', 'from-campus'); setGamePanel(null); }}>Hầm để xe B1 (Lái xe)</button>
+                  {import.meta.env.DEV && <button type="button" className="setup-pill" onClick={() => { gameViewportRef.current?.enterRoom('room-garage', 'from-campus'); setGamePanel(null); }}>Hầm để xe B1 (Lái xe)</button>}
                   <button type="button" className="setup-pill" onClick={() => { gameViewportRef.current?.enterRoom('room-corridor', 'zone-lab', { floor: 1 }); setGamePanel(null); }}>Khu Phòng Thí nghiệm (Trái)</button>
                   <button type="button" className="setup-pill" onClick={() => { gameViewportRef.current?.enterRoom('room-corridor', 'wing-1', { floor: 1 }); setGamePanel(null); }}>4 Dãy Phòng học (A1–A15)</button>
                   <button type="button" className="setup-pill" onClick={() => { gameViewportRef.current?.enterRoom('room-classroom', 'from-corridor', { floor: 1, slot: 1, doorId: 'door-a1' }); setGamePanel(null); }}>Phòng học 12A1</button>
                   <button type="button" className="setup-pill" onClick={() => { gameViewportRef.current?.enterRoom('room-computer-lab', 'from-corridor', { floor: 2, doorId: 'door-bridge-it' }); setGamePanel(null); }}>Phòng Tin học (Nối 3–4)</button>
                   <button type="button" className="setup-pill" onClick={() => { gameViewportRef.current?.enterRoom('room-library', 'from-lobby', { floor: 2 }); setGamePanel(null); }}>Thư viện Cầu nối</button>
-                  <button type="button" className="setup-pill" onClick={() => { gameViewportRef.current?.enterRoom('room-dorm-corridor', 'bldg-c1', { dormFloor: 1 }); setGamePanel(null); }}>Ký túc xá C1–C4</button>
+                  {import.meta.env.DEV && <button type="button" className="setup-pill" onClick={() => { gameViewportRef.current?.enterRoom('room-dorm-corridor', 'bldg-c1', { dormFloor: 1 }); setGamePanel(null); }}>Ký túc xá C1–C4</button>}
                   <button type="button" className="setup-pill" onClick={() => { gameViewportRef.current?.enterRoom('room-community', 'from-campus'); setGamePanel(null); }}>Nhà ăn mặt kính</button>
                   <button type="button" className="setup-pill" onClick={() => { gameViewportRef.current?.enterRoom('room-sports-hall', 'from-campus'); setGamePanel(null); }}>Nhà đa năng</button>
                   <button type="button" className="setup-pill" onClick={() => { gameViewportRef.current?.enterRoom('room-pool', 'from-campus'); setGamePanel(null); }}>Bể bơi trong nhà</button>

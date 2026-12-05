@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { readAuthOptions, readCloudOptions, readCommunityChatOptions, readConfig, readSafetyOptions, readSupabaseAuthOptions } from '../src/config.js';
+import { readAuthOptions, readCloudOptions, readCommunityChatOptions, readConfig, readMultiplayerOptions, readSafetyOptions, readSupabaseAuthOptions } from '../src/config.js';
 
 describe('server configuration', () => {
+  it('keeps hosted multiplayer off by default and requires a key and exact HTTPS origins when enabled', () => {
+    expect(readMultiplayerOptions({ NODE_ENV: 'production' }).enabled).toBe(false);
+    expect(readMultiplayerOptions({ NODE_ENV: 'development' }).enabled).toBe(true);
+    expect(readMultiplayerOptions({ NODE_ENV: 'test', CVP_MULTIPLAYER: 'false' }).enabled).toBe(false);
+    const env = { NODE_ENV: 'production', CVP_MULTIPLAYER: 'true', CVP_EDGE_KEY: 'a'.repeat(64) };
+    expect(() => readMultiplayerOptions({ NODE_ENV: 'production', CVP_MULTIPLAYER: 'true' })).toThrow('CVP_EDGE_KEY');
+    expect(() => readMultiplayerOptions({ ...env, CORS_ALLOWED_ORIGINS: 'http://preview.example.test' })).toThrow('HTTPS');
+    expect(() => readMultiplayerOptions({ ...env, CORS_ALLOWED_ORIGINS: '*' })).toThrow('wildcard');
+    expect(readMultiplayerOptions({ ...env, CORS_ALLOWED_ORIGINS: 'https://preview.example.test' })).toMatchObject({
+      enabled: true, allowedOrigins: ['https://preview.example.test'],
+    });
+    expect(readCommunityChatOptions({ ...env, CVP_COMMUNITY_CHAT: 'true' }).enabled).toBe(false);
+  });
   it('uses local development defaults', () => {
     expect(readConfig({})).toEqual({ host: '127.0.0.1', port: 3001 });
   });

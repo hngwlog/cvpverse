@@ -26,6 +26,7 @@ export type ServerAppOptions = AuthServerOptions & CloudServerOptions & {
   supabaseAuth: SupabaseAuthOptions | null;
   safetyHelpUrl?: string;
   communityChat?: CommunityChatOptions;
+  edgeKey?: string;
 };
 
 export function readConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
@@ -87,7 +88,7 @@ function readAllowedOrigins(raw: string | undefined): string[] {
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
       throw new Error(`CORS_ALLOWED_ORIGINS origin must use http:// or https://: ${trimmed}`);
     }
-    if (parsed.pathname !== '/' || parsed.search || parsed.hash) {
+    if (parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) {
       throw new Error(`CORS_ALLOWED_ORIGINS entry must be an origin without path/query/hash: ${trimmed}`);
     }
     if (!origins.includes(parsed.origin)) {
@@ -181,6 +182,18 @@ export function readSafetyOptions(env: NodeJS.ProcessEnv = process.env) {
 export interface CommunityChatOptions {
   enabled: boolean;
   guestRead: boolean;
+}
+
+export function readMultiplayerOptions(env: NodeJS.ProcessEnv = process.env) {
+  const local = env.NODE_ENV === 'development' || env.NODE_ENV === 'test';
+  const enabled = readBooleanFlag(env.CVP_MULTIPLAYER, 'CVP_MULTIPLAYER', local);
+  const edgeKey = env.CVP_EDGE_KEY?.trim() || undefined;
+  if (edgeKey && !/^[a-f\d]{64}$/.test(edgeKey)) throw new Error('CVP_EDGE_KEY must be 64 lowercase hex characters');
+  const allowedOrigins = enabled && !local ? readAllowedOrigins(env.CORS_ALLOWED_ORIGINS) : undefined;
+  if (allowedOrigins && (!edgeKey || !allowedOrigins.length || allowedOrigins.some(origin => !origin.startsWith('https://')))) {
+    throw new Error('Hosted multiplayer requires CVP_EDGE_KEY and exact HTTPS CORS_ALLOWED_ORIGINS');
+  }
+  return { enabled, edgeKey, allowedOrigins };
 }
 
 export function readCommunityChatOptions(env: NodeJS.ProcessEnv = process.env): CommunityChatOptions {

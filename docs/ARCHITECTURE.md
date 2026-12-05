@@ -77,3 +77,7 @@ Danh tính nội thất lấy từ tầng và cửa đã vào, không lấy từ
 ## R3 — Cụm công cộng và hoạt động cá nhân
 
 Nhà ăn mẫu, Nhà đa năng và Bể bơi dùng registry và route Tiled giống R1–R2. Cổng vào KTX/B1 bị loại khỏi danh sách cho phép cả server lẫn game client. NPC và minigame tập cá nhân chỉ chạy trong trình duyệt, không gửi sự kiện xã hội hay ghi điểm/thưởng online. Xem [QA R3](./qa/R3.md).
+
+## R4 — Giao thông production
+
+Pages chuyển tiếp HTTP cùng origin và WebSocket tới cùng một Fly Machine. Origin chính xác và khóa Pages–Fly giữ API staging sau Cloudflare Access; trình duyệt không được cấp khóa. Production mặc định tắt multiplayer và chat; bật cờ multiplayer không mở chat. Bản web production không chứa các bản đồ nội thất KTX/B1. Xem [QA R4 và rollback](./qa/R4.md).

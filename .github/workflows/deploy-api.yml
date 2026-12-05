@@ -1,20 +1,6 @@
 name: Deploy API to Fly.io
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'apps/server/**'
-      - 'packages/shared/**'
-      - 'Dockerfile'
-      - '.dockerignore'
-      - 'fly.toml'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
-      - 'patches/**'
-      - '.github/workflows/deploy-api.yml'
   workflow_dispatch:
 
 permissions:
@@ -46,6 +32,7 @@ jobs:
 
   deploy:
     needs: verify
+    environment: production
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

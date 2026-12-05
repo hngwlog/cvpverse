@@ -3,6 +3,7 @@ import type { AccountProfile } from './index.js';
 export const MULTIPLAYER_VERSION = 1;
 export const MULTIPLAYER_SESSION_PATH = '/api/multiplayer/session';
 export const MULTIPLAYER_JOIN_PATH = '/api/multiplayer/join';
+export const MULTIPLAYER_FEATURES_PATH = '/api/multiplayer/features';
 export const MULTIPLAYER_CAPACITY = 12;
 export const MULTIPLAYER_PORTAL_PADDING = 22;
 const CORRIDOR_INTERIORS = ['room-classroom', 'room-computer-lab', 'room-science-lab', 'room-lounge'] as const;

@@ -14,6 +14,8 @@ primary_region = 'sin'
   COOKIE_SECURE = 'true'
   CORS_ALLOWED_ORIGINS = 'https://chuyenvinhphuc.homes,https://www.chuyenvinhphuc.homes'
   CVP_DATA_FILE = '/data/cvpverse-store.json'
+  CVP_MULTIPLAYER = 'false'
+  CVP_COMMUNITY_CHAT = 'false'
 
 [http_service]
   internal_port = 8080
@@ -27,7 +29,7 @@ primary_region = 'sin'
     grace_period = '10s'
     interval = '30s'
     method = 'GET'
-    path = '/health'
+    path = '/ready'
     timeout = '5s'
 
 # Single persistent volume for staging store before PostgreSQL/Supabase migration (M09).

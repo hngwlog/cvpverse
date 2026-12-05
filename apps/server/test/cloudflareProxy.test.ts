@@ -40,7 +40,7 @@ describe('Cloudflare Pages reverse proxy', () => {
           method: 'POST',
           headers: {
             'content-type': 'application/json',
-            cookie: 'cvp_session=abc',
+            cookie: 'cvp_session=abc; CF_Authorization=never-forward',
             'cf-connecting-ip': '203.0.113.10',
           },
           body: JSON.stringify({ email: 'demo@gmail.com', displayName: 'An' }),
@@ -101,5 +101,40 @@ describe('Cloudflare Pages reverse proxy', () => {
       '__Host-cvp_account=fixture; Path=/; HttpOnly; Secure',
       '__Host-cvp_oauth_verifier=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Secure',
     ]);
+  });
+
+  it('rewrites only the multiplayer socket route and returns the upgraded response unchanged', async () => {
+    const upgraded = new Response();
+    Object.defineProperty(upgraded, 'status', { value: 101 });
+    const upstream = vi.fn<typeof fetch>(async (url, options) => {
+      expect(url).toBe('https://fly-origin.example.test/process-1/room_1?sessionId=test-seat');
+      const headers = new Headers(options?.headers);
+      expect(headers.get('upgrade')).toBe('websocket');
+      expect(headers.get('origin')).toBe('https://preview.example.test');
+      expect(headers.get('x-cvp-edge-key')).toBe('trusted-fixture');
+      expect(headers.has('cookie')).toBe(false);
+      expect(options?.redirect).toBe('manual');
+      return upgraded;
+    });
+    const env = {
+      BACKEND_ORIGIN: 'https://fly-origin.example.test', CVP_EDGE_KEY: 'trusted-fixture',
+      CVP_EDGE_WEB_ORIGIN: 'https://preview.example.test',
+    };
+    const url = 'https://preview.example.test/multiplayer/process-1/room_1?sessionId=test-seat';
+    const request = new Request(url, {
+      headers: { origin: 'https://preview.example.test', upgrade: 'websocket', cookie: 'private=fixture', 'x-cvp-edge-key': 'spoofed' },
+    });
+    expect(await proxyToBackend({ request, env }, upstream)).toBe(upgraded);
+    expect((await proxyToBackend({ request: new Request(url), env }, upstream)).status).toBe(426);
+    expect((await proxyToBackend({
+      request: new Request(url, { headers: { origin: 'https://wrong.example.test', upgrade: 'websocket' } }), env,
+    }, upstream)).status).toBe(403);
+    expect((await proxyToBackend({
+      request: new Request('https://preview.example.test/api/multiplayer/session', { headers: { upgrade: 'websocket' } }), env,
+    }, upstream)).status).toBe(404);
+    expect((await proxyToBackend({
+      request: new Request('https://unprotected.pages.dev/api/multiplayer/session', { headers: { origin: 'https://preview.example.test' } }), env,
+    }, upstream)).status).toBe(403);
+    expect(upstream).toHaveBeenCalledOnce();
   });
 });

@@ -91,7 +91,7 @@ describe('guest multiplayer adapter', () => {
     session = connectMultiplayer(DEFAULT_APPEARANCE, status);
     await vi.advanceTimersByTimeAsync(0);
     expect(response).toHaveBeenCalledWith(MULTIPLAYER_SESSION_PATH, expect.objectContaining({
-      method: 'POST', credentials: 'omit',
+      method: 'POST', credentials: 'same-origin',
       body: JSON.stringify({ version: 1, appearance: DEFAULT_APPEARANCE }),
     }));
     expect(sdk.reservations).toHaveBeenCalledWith(campusSeat, '');

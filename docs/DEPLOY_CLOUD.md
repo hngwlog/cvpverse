@@ -7,6 +7,8 @@ Tài liệu này mô tả cách triển khai CVPverse theo **kiến trúc Cloud 
 
 ---
 
+> **R4:** dùng [runbook staging và rollback](./qa/R4.md) thay cho các bước production lịch sử bên dưới. Không dùng chung Pages/Fly/Supabase giữa staging và production và không bật Git auto-deploy production. Mọi thao tác từ xa yêu cầu phê duyệt.
+
 ## 1. Kiến trúc tổng thể
 
 ```mermaid
@@ -89,27 +91,16 @@ Kiểm tra lại:
 curl -i https://api.chuyenvinhphuc.homes/health
 ```
 
-### 3.5. Tự động deploy Backend khi push lên `main` (GitHub Actions)
+### 3.5. Workflow API chạy thủ công
 
-Repo đã có sẵn workflow `.github/workflows/deploy-api.yml`: mỗi khi bạn push vào `main` có thay đổi trong `apps/server/`, `packages/shared/`, `Dockerfile` hoặc `fly.toml`, GitHub Actions sẽ tự chạy `lint` + `typecheck` + `test` rồi tự gọi `flyctl deploy --remote-only`.
-
-Để kích hoạt (chỉ cần làm 1 lần):
-1. Tạo deploy token giới hạn riêng cho app `cvpverse-api`:
-   ```sh
-   fly tokens create deploy -x 999999h
-   ```
-2. Vào **GitHub Repo → Settings → Secrets and variables → Actions → New repository secret**:
-   - **Name:** `FLY_API_TOKEN`
-   - **Secret:** dán token vừa tạo ở bước 1.
-
----
+API không tự deploy khi push. Workflow chỉ nhận `workflow_dispatch`, dùng GitHub environment `production`; cấu hình người duyệt trong GitHub trước khi vận hành. Với staging, theo [R4](./qa/R4.md).
 
 ## 4. Bước 3 — Deploy Frontend lên Cloudflare Pages
 
 1. Đẩy mã nguồn lên GitHub (nên để **Private** trong giai đoạn preview).
 2. Vào **Cloudflare Dashboard → Workers & Pages → Create → Pages → Connect to Git**, chọn repo `cvpverse`.
 3. Điền cấu hình build chính xác như sau:
-   - **Production branch:** `main`
+   - Nếu dùng Git integration, tắt tự deploy production; staging dùng project riêng theo [R4](./qa/R4.md).
    - **Root directory:** `/` *(để trống — bắt buộc ở gốc repo vì monorepo dùng `@cvpverse/shared`, `patches/phaser@3.90.0.patch`, và `functions/`)*
    - **Build command:**
      ```sh

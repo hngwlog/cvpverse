@@ -9,6 +9,7 @@ import {
   AUTH_LOGOUT_PATH,
   AUTH_SESSION_PATH,
   HEALTH_PATH,
+  MULTIPLAYER_FEATURES_PATH,
   VERIFICATION_REQUEST_PATH,
   isAdminReviewDecisionInput,
   isGmailAddress,
@@ -107,6 +108,16 @@ export function createApp(options: Partial<ServerAppOptions> = {}, multiplayerRo
 
   const app = express();
   app.disable('x-powered-by');
+  if (options.edgeKey) {
+    const edgeKey = options.edgeKey;
+    app.use('/api', (request, response, next) => {
+      if (!safeTokenMatches(edgeKey, request.get('x-cvp-edge-key') ?? '')) {
+        response.set('Cache-Control', 'no-store').status(403).json({ error: 'Không thể truy cập API trực tiếp.' });
+        return;
+      }
+      next();
+    });
+  }
   if (config.trustProxy) {
     app.set('trust proxy', 1);
   }
@@ -135,6 +146,9 @@ export function createApp(options: Partial<ServerAppOptions> = {}, multiplayerRo
     next();
   });
   app.use(express.json({ limit: '16kb' }));
+  app.get(MULTIPLAYER_FEATURES_PATH, (_request, response) => {
+    response.set('Cache-Control', 'no-store').json({ enabled: Boolean(multiplayerRoutes) });
+  });
   if (multiplayerRoutes) app.use(multiplayerRoutes);
 
   function useSecureCookie(request: Request): boolean {

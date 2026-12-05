@@ -41,6 +41,7 @@ RUN pnpm install --frozen-lockfile --prod --filter @cvpverse/server... \
 
 COPY --from=build --chown=node:node /app/packages/shared/dist ./packages/shared/dist
 COPY --from=build --chown=node:node /app/apps/server/dist ./apps/server/dist
+COPY --chown=node:node apps/web/src/game/maps/campus-cvp.json apps/web/src/game/maps/room-c*.json apps/web/src/game/maps/room-l*.json apps/web/src/game/maps/room-pool.json apps/web/src/game/maps/room-s*.json ./apps/web/src/game/maps/
 
 USER node
 EXPOSE 8080

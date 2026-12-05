@@ -454,7 +454,7 @@ export function GameViewport({
                 Hành lang KTX
               </button>
             )}
-            {!multiplayer && room.kind === 'community' && (
+            {import.meta.env.DEV && !multiplayer && room.kind === 'community' && (
               <button
                 type="button"
                 className="room-nav-btn"

@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, Server as HttpServer } from 'node:http';
 import { ClientState, ErrorCode, Room, Server, ServerError, matchMaker, type Client, type IRoomCache } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
@@ -276,7 +276,21 @@ function sameOriginHost(origin: string | undefined, host: string | undefined): b
   }
 }
 
-export function createMultiplayer() {
+export function createMultiplayer(options: { allowedOrigins?: string[]; edgeKey?: string } = {}) {
+  const allowedOrigins = options.allowedOrigins && new Set(options.allowedOrigins);
+  const edgeKey = options.edgeKey && Buffer.from(options.edgeKey);
+  function allowsOrigin(origin: string | undefined, host: string | undefined) {
+    return allowedOrigins ? Boolean(origin && allowedOrigins.has(origin)) : sameOriginHost(origin, host);
+  }
+
+  function allowsSocket({ origin, req }: { origin?: string; req: IncomingMessage }) {
+    if (!allowsOrigin(origin, req.headers.host)) return false;
+    if (!edgeKey) return true;
+    const supplied = req.headers['x-cvp-edge-key'];
+    if (typeof supplied !== 'string') return false;
+    const candidate = Buffer.from(supplied);
+    return candidate.length === edgeKey.length && timingSafeEqual(edgeKey, candidate);
+  }
   const maps = loadMultiplayerMaps();
   const initialPosition = maps.get('campus-cvp')?.spawns.get('default');
   const initialLocation = MULTIPLAYER_ROOMS.get('campus-cvp');
@@ -379,7 +393,8 @@ export function createMultiplayer() {
 
   const router = Router();
   router.use('/api/multiplayer', (request, response, next) => {
-    if (!sameOriginHost(request.get('origin'), request.get('host'))) {
+    response.set('Cache-Control', 'no-store');
+    if (!allowsOrigin(request.get('origin'), request.get('host'))) {
       response.status(403).json({ code: 'unavailable' });
       return;
     }
@@ -479,7 +494,7 @@ export function createMultiplayer() {
       greet: false, gracefullyShutdown: false,
       transport: new WebSocketTransport({
         server, maxPayload: 1024, pingInterval: 2000, pingMaxRetries: 2,
-        verifyClient: ({ origin, req }: { origin?: string; req: IncomingMessage }) => sameOriginHost(origin, req.headers.host),
+        verifyClient: allowsSocket,
       }),
     });
     for (const roomId of MULTIPLAYER_ROOMS.keys()) gameServer.define(roomId, PlaytestRoom, { maps, guests, reserve, valid, canSee });

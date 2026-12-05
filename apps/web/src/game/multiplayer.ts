@@ -215,7 +215,9 @@ export function connectMultiplayer(
     try {
       const response = await fetch(token ? MULTIPLAYER_JOIN_PATH : MULTIPLAYER_SESSION_PATH, {
         method: 'POST',
-        credentials: options.accountId ? 'same-origin' : 'omit',
+        // The staging edge may require its own same-origin Access cookie.
+        // Only the explicit account context header binds the game account.
+        credentials: 'same-origin',
         headers: {
           'Content-Type': 'application/json',
           ...(options.accountId ? { [ACCOUNT_CONTEXT_HEADER]: options.accountId } : {}),

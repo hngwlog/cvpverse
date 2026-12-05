@@ -132,6 +132,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
   let active = true;
   let failed = false;
   const isMultiplayer = callbacks.multiplayer === true;
+  const showPrivateAreas = !isMultiplayer && (import.meta.env.DEV || import.meta.env.MODE === 'test');
   let multiplayer: MultiplayerConnection | undefined;
   let touch: Vector = { x: 0, y: 0 };
   const keys = new Set<string>();
@@ -383,13 +384,13 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     clearInput();
     callbacks.onNpcDialogue?.({
       npcId: npc.id,
-      name: isMultiplayer ? (npc.role === 'guard' ? 'Bảo vệ hư cấu' : 'Giáo viên hư cấu') : npc.name,
-      roleTitle: isMultiplayer ? 'Nhân vật mô phỏng' : npc.roleTitle,
+      name: !showPrivateAreas ? (npc.role === 'guard' ? 'Bảo vệ hư cấu' : 'Giáo viên hư cấu') : npc.name,
+      roleTitle: !showPrivateAreas ? 'Nhân vật mô phỏng' : npc.roleTitle,
       role: npc.role,
-      lines: isMultiplayer
+      lines: !showPrivateAreas
         ? ['Chào bạn! Hãy đi theo biển chỉ dẫn để khám phá các khu mô phỏng đang mở.']
         : npc.lines,
-      ...(isMultiplayer ? {} : { rewardItemId: npc.rewardItemId }),
+      ...(showPrivateAreas ? { rewardItemId: npc.rewardItemId } : {}),
     });
   }
 
@@ -867,7 +868,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
           slot: currentSlot,
           doorId: currentDoorId,
           dormFloor: currentDormFloor,
-        }, isMultiplayer);
+        }, !showPrivateAreas);
       }
       for (const object of getLayer(activeMap, 'Objects').objects ?? []) {
         if (object.gid) renderTile(object.gid, object.x, object.y, object.width, object.height, object.y, 1);
