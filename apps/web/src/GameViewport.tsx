@@ -1,6 +1,7 @@
 import { dormFloorLabel } from './game/dormLayout';
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
 import { DEFAULT_APPEARANCE, type PlayerAppearance } from './playerProfile';
+import type { SeasonThemeId } from './seasonTheme';
 import { campusLandmarkName } from './game/campusLabels';
 import type { ActiveInteraction, GameHandle } from './game/mountGame';
 import type { NpcDialogue } from './game/npcs';
@@ -43,6 +44,7 @@ export type GameViewportHandle = {
 export function GameViewport({
   active,
   reducedMotion,
+  seasonTheme = 'default',
   mapId,
   guestName,
   cohortTag,
@@ -55,6 +57,7 @@ export function GameViewport({
 }: {
   active: boolean;
   reducedMotion: boolean;
+  seasonTheme?: SeasonThemeId;
   mapId?: string;
   guestName?: string;
   cohortTag?: string;
@@ -97,6 +100,8 @@ export function GameViewport({
   const effectiveActive = active && !stairsOpen && !activeDialogue && !activeSport && dockTab !== 'chat';
   const activeRef = useRef(effectiveActive);
   activeRef.current = effectiveActive;
+  const seasonRef = useRef<SeasonThemeId>(seasonTheme);
+  seasonRef.current = seasonTheme;
 
   const appendChat = useCallback((sender: string, text: string, kind: RoomChatMessage['kind'], tag?: string) => {
     setChatMessages(prev => [
@@ -274,6 +279,7 @@ export function GameViewport({
             setStairsOpen(true);
           },
           reducedMotion: reducedMotion || systemReducedMotion,
+          season: seasonRef.current,
           onReady: () => {
             if (cancelled) return;
             setStatus('ready');
@@ -298,6 +304,10 @@ export function GameViewport({
       setStick({ x: 0, y: 0 });
     }
   }, [effectiveActive]);
+
+  useEffect(() => {
+    gameRef.current?.setSeason?.(seasonTheme);
+  }, [seasonTheme]);
 
   useEffect(() => {
     function stop() {

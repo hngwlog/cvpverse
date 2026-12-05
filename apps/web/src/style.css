@@ -168,11 +168,46 @@
 @media(pointer:coarse){.immersive-game .game-instructions{display:none}}
 .campus-overview-key{display:flex;flex-wrap:wrap;gap:.35rem .85rem;margin-top:.5rem;font-size:.78rem}.campus-overview-key span{display:inline-flex;align-items:center;gap:.3rem}.campus-overview-key i{width:.8rem;height:.8rem;border:1px solid #173d3666;border-radius:.15rem}
 
-/* Simple single-screen sunlit CVPverse split welcome card. */
-.landing-simple{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.15rem;padding:1.5rem 1rem;background-color:#f5f1e6;background-image:radial-gradient(circle at 82% 16%,rgba(233,197,131,.32),transparent 42%),radial-gradient(circle at 14% 84%,rgba(128,176,154,.2),transparent 42%),linear-gradient(to right,rgba(35,75,120,.032) 1px,transparent 1px),linear-gradient(to bottom,rgba(35,75,120,.032) 1px,transparent 1px);background-size:auto,auto,32px 32px,32px 32px;color:#1b3650}
-.landing-sheet{width:min(100%,820px);display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);background:#fffdf8;border:2px solid #c4d5c9;border-radius:20px;box-shadow:10px 10px 0 #dce6db;overflow:hidden}
+/* Simple single-screen sunlit CVPverse split welcome card + seasonal themes. */
+.landing-simple{position:relative;overflow:hidden;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1rem;padding:1.25rem 1rem;background-color:#f5f1e6;background-image:radial-gradient(circle at 82% 16%,rgba(233,197,131,.32),transparent 42%),radial-gradient(circle at 14% 84%,rgba(128,176,154,.2),transparent 42%),linear-gradient(to right,rgba(35,75,120,.032) 1px,transparent 1px),linear-gradient(to bottom,rgba(35,75,120,.032) 1px,transparent 1px);background-size:auto,auto,32px 32px,32px 32px;color:#1b3650}
+.landing-simple[data-season="christmas"]{background-color:#eaf2f5;background-image:radial-gradient(circle at 82% 14%,rgba(186,230,253,.45),transparent 44%),radial-gradient(circle at 14% 82%,rgba(47,111,91,.18),transparent 44%),linear-gradient(to right,rgba(23,61,89,.035) 1px,transparent 1px),linear-gradient(to bottom,rgba(23,61,89,.035) 1px,transparent 1px)}
+.landing-simple[data-season="new-year"]{background-color:#fbf3e6;background-image:radial-gradient(circle at 84% 16%,rgba(255,204,102,.36),transparent 44%),radial-gradient(circle at 16% 84%,rgba(235,112,120,.2),transparent 44%),linear-gradient(to right,rgba(148,54,48,.032) 1px,transparent 1px),linear-gradient(to bottom,rgba(148,54,48,.032) 1px,transparent 1px)}
+.landing-fx-layer{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:1}
+.landing-fx-particle{position:absolute;top:-24px;line-height:1;opacity:.85;user-select:none;animation:cvpSeasonFall 9s linear infinite}
+.landing-simple[data-season="default"] .landing-fx-particle{width:.82em;height:.52em;border-radius:0 70% 0 70%;background:#69894e}
+.landing-simple[data-season="default"] .landing-fx-particle.is-alt{background:#b08335}
+.landing-simple[data-season="christmas"] .landing-fx-particle{color:#ffffff;text-shadow:0 1px 4px rgba(23,61,89,.35)}
+.landing-simple[data-season="christmas"] .landing-fx-particle.is-alt{color:#bae6fd}
+.landing-simple[data-season="new-year"] .landing-fx-particle{color:#e6677b;text-shadow:0 1px 3px rgba(148,45,56,.22)}
+.landing-simple[data-season="new-year"] .landing-fx-particle.is-alt{color:#eab308;text-shadow:0 1px 3px rgba(161,98,7,.24)}
+.landing-firework{position:absolute;width:clamp(48px,8vw,96px);aspect-ratio:1;border-radius:50%;background:repeating-conic-gradient(from 12deg,#c85d59 0 3deg,transparent 3deg 30deg,#c08b37 30deg 33deg,transparent 33deg 60deg);mask-image:radial-gradient(circle,transparent 28%,#000 42%,transparent 68%);opacity:0;animation:cvpFireworkPulse 13s ease-out infinite}
+.landing-firework.fw-left{top:9%;left:8%}
+.landing-firework.fw-right{top:12%;right:9%;animation-delay:6.5s}
+@keyframes cvpSeasonFall{0%{transform:translate3d(0,-10px,0) rotate(-25deg);opacity:0}14%{opacity:.78}76%{opacity:.64}100%{transform:translate3d(14px,105vh,0) rotate(90deg);opacity:0}}
+@keyframes cvpFireworkPulse{0%{transform:scale(.28);opacity:0}4%{opacity:.68}19%,100%{transform:scale(1);opacity:0}}
+.reduce-motion .landing-fx-layer{display:none}
+@media(prefers-reduced-motion:reduce){.landing-fx-layer{display:none}}
+.landing-season-bar{position:relative;z-index:2;display:inline-flex;flex-wrap:wrap;justify-content:center;gap:.38rem;padding:.28rem;border-radius:999px;background:rgba(255,253,248,.88);border:1.5px solid #c9d8cd;box-shadow:0 3px 10px rgba(22,58,95,.07)}
+.season-pill{display:inline-flex;align-items:center;gap:.32rem;min-height:34px;padding:.24rem .72rem;border:1px solid transparent;border-radius:999px;background:transparent;color:#3d5b72;font-size:.77rem;font-weight:700;transition:background-color .15s,color .15s,border-color .15s}
+.season-pill:hover{background:#edf4ef;color:#163a5f}
+.season-pill.active{background:#163a5f;color:#fffdf8;border-color:#163a5f}
+.landing-simple[data-season="christmas"] .season-pill.active{background:#1d5e4d;border-color:#1d5e4d}
+.landing-simple[data-season="new-year"] .season-pill.active{background:#b43333;border-color:#b43333}
+.season-setting-block{border-top:1px solid #e3eae4;padding:1.1rem 0;display:grid;gap:.45rem}
+.season-setting-title{font-weight:750;color:#163a5f;font-size:.95rem}
+.season-setting-desc{color:#687e81;font-size:.82rem;line-height:1.45}
+.season-setting-pills{display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.15rem}
+.season-setting-pills .season-pill{border-color:#c9d8cd;background:#f7faf7}
+.season-setting-pills .season-pill.active{background:#163a5f;border-color:#163a5f;color:#fffdf8}
+.landing-sheet{position:relative;z-index:2;width:min(100%,820px);display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);background:#fffdf8;border:2px solid #c4d5c9;border-radius:20px;box-shadow:10px 10px 0 #dce6db;overflow:hidden}
+.landing-simple[data-season="christmas"] .landing-sheet{border-color:#ab625e;box-shadow:10px 10px 0 #d0e2d6}
+.landing-simple[data-season="new-year"] .landing-sheet{border-color:#e4c4a2;box-shadow:10px 10px 0 #f0dec8}
 .landing-sheet-brand{position:relative;display:flex;flex-direction:column;justify-content:space-between;padding:1.65rem 1.65rem 0;background:linear-gradient(165deg,#eef5ee 0%,#f8f2e2 100%);border-right:1.5px solid #d5e2d8}
+.landing-simple[data-season="christmas"] .landing-sheet-brand{background:linear-gradient(165deg,#e1eee3 0%,#fff4df 100%);border-right-color:#c7dacd}
+.landing-simple[data-season="new-year"] .landing-sheet-brand{background:linear-gradient(165deg,#fdf0e6 0%,#fbf6dc 100%);border-right-color:#ead2b8}
 .landing-eyebrow{margin:0;font-size:.67rem;font-weight:800;letter-spacing:.14em;color:#2f6f5b;text-transform:uppercase}
+.landing-simple[data-season="christmas"] .landing-eyebrow{color:#1f6452}
+.landing-simple[data-season="new-year"] .landing-eyebrow{color:#b43333}
 .landing-brand-center{padding-block:1.35rem 1rem}
 .landing-emblem{display:inline-grid;place-items:center;margin-bottom:.85rem;border-radius:50%;box-shadow:0 6px 16px rgba(23,50,82,.16)}
 .landing-emblem svg{display:block;width:68px;height:68px}
@@ -180,6 +215,7 @@
 .landing-emblem-custom img{width:100%;height:100%;object-fit:contain;border-radius:50%;display:block}
 .landing-sheet-brand h1{margin:0;font-family:Georgia,"Times New Roman",serif;font-size:clamp(1.65rem,2.9vw,2.15rem);line-height:1.15;letter-spacing:-.02em;color:#163a5f}
 .landing-sheet-brand h1 em{font-style:normal;color:#2f6f5b}
+.landing-simple[data-season="new-year"] .landing-sheet-brand h1 em{color:#b43333}
 .landing-subtitle{margin:.5rem 0 0;font-family:Georgia,"Times New Roman",serif;font-style:italic;font-size:.98rem;color:#466270;line-height:1.45}
 .landing-silhouette{display:block;width:calc(100% + 3.3rem);margin:auto -1.65rem 0;height:auto}
 .landing-sheet-entry{display:flex;flex-direction:column;justify-content:space-between;background:#fffdf8}
@@ -194,9 +230,14 @@
 a.landing-option,a.button{text-decoration:none}
 .landing-option-primary{border-color:#163a5f;background:#163a5f;color:#fffdf8;box-shadow:0 4px 12px rgba(22,58,95,.16)}
 .landing-option-primary:hover{border-color:#102b48;background:#1d4a77}
+.landing-simple[data-season="christmas"] .landing-option-primary{border-color:#1b5a4a;background:#1b5a4a}
+.landing-simple[data-season="christmas"] .landing-option-primary:hover{background:#15483b}
+.landing-simple[data-season="new-year"] .landing-option-primary{border-color:#a82e2e;background:#a82e2e}
+.landing-simple[data-season="new-year"] .landing-option-primary:hover{background:#8f2424}
 .landing-option-primary .option-copy strong,.landing-option-primary .option-arrow{color:#fffdf8}
 .landing-option-primary .option-copy small{color:#d5e6f4}
-.landing-option-primary .option-icon-guest{background:#235483;color:#f6d887;border-color:rgba(255,255,255,.28)}
+.landing-simple[data-season="new-year"] .landing-option-primary .option-copy small{color:#fde6c4}
+.landing-option-primary .option-icon-guest{background:rgba(255,255,255,.16);color:#f6d887;border-color:rgba(255,255,255,.28)}
 .option-icon{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;border:1px solid #d5e0db;background:#fff}
 .option-icon-guest{background:#eaf3ed;color:#2c5e4e;border-color:#c4d8cc}
 .option-copy{flex:1;min-width:0;display:block}
@@ -207,11 +248,11 @@ a.landing-option,a.button{text-decoration:none}
 .landing-nav button{min-height:46px;border:0;border-right:1px solid #e2ebe4;background:none;color:#3d5b72;font-size:.84rem;font-weight:700;padding:.55rem .5rem;transition:background-color .15s,color .15s}
 .landing-nav button:last-child{border-right:0}
 .landing-nav button:hover{background:#e9f1ec;color:#163a5f}
-.landing-meta{width:min(100%,820px);display:flex;align-items:center;justify-content:space-between;gap:.4rem 1.25rem;flex-wrap:wrap;color:#526b77;font-size:.76rem;line-height:1.5}
+.landing-meta{position:relative;z-index:2;width:min(100%,820px);display:flex;align-items:center;justify-content:space-between;gap:.4rem 1.25rem;flex-wrap:wrap;color:#526b77;font-size:.76rem;line-height:1.5}
 .landing-status{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem 1rem}
 .landing-status>span{display:inline-flex;align-items:center}
 .landing-independent{margin:0;color:#5d7480;font-size:.73rem}
-@media(max-width:740px){.landing-simple{padding:1rem .75rem}.landing-sheet{grid-template-columns:1fr;max-width:440px}.landing-sheet-brand{border-right:0;border-bottom:1.5px solid #d5e2d8;padding:1.25rem 1.25rem 0;text-align:center}.landing-brand-center{padding-block:.85rem .5rem}.landing-silhouette{width:calc(100% + 2.5rem);margin:0 -1.25rem;max-height:52px}.landing-entry-body{padding:1.25rem 1.2rem 1.1rem}.landing-meta{max-width:440px;justify-content:center;text-align:center}.landing-status{justify-content:center}}
+@media(max-width:740px){.landing-simple{padding:.9rem .75rem;gap:.8rem}.landing-sheet{grid-template-columns:1fr;max-width:440px}.landing-sheet-brand{border-right:0;border-bottom:1.5px solid #d5e2d8;padding:1.1rem 1.2rem 0;text-align:center}.landing-brand-center{padding-block:.7rem .4rem}.landing-silhouette{width:calc(100% + 2.4rem);margin:0 -1.2rem;max-height:44px}.landing-entry-body{padding:1.15rem 1.15rem 1rem}.landing-meta{max-width:440px;justify-content:center;text-align:center}.landing-status{justify-content:center}}
 
 /* Clean inner pages, Gmail login, and Messenger badge verification UI. */
 .header-actions{display:flex;align-items:center;gap:.6rem;margin-left:auto}

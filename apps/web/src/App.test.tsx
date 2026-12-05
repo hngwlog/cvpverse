@@ -247,6 +247,36 @@ describe('giao diện khách', () => {
     expect(container.textContent).toContain('dự án độc lập do cộng đồng thực hiện');
   });
 
+  it('chuyển đổi hiệu ứng Giáng sinh và Năm mới trên trang chủ và lưu vào thiết bị', async () => {
+    await render();
+    const landing = () => container.querySelector<HTMLElement>('.landing-simple');
+    expect(landing()?.dataset.season).toBe('default');
+    expect(container.querySelectorAll('.landing-fx-particle')).toHaveLength(10);
+    expect(container.querySelector('.landing-firework')).toBeNull();
+
+    const christmasBtn = Array.from(container.querySelectorAll('button')).find(btn => btn.textContent?.includes('Giáng sinh'));
+    expect(christmasBtn).toBeDefined();
+    await act(async () => christmasBtn?.click());
+    expect(landing()?.dataset.season).toBe('christmas');
+    expect(landing()?.querySelector('[data-season-decor="christmas"]')).not.toBeNull();
+    expect(container.querySelector('.landing-fx-layer')).not.toBeNull();
+    expect(localStorage.getItem('cvp-season-theme')).toBe('christmas');
+
+    const newYearBtn = Array.from(container.querySelectorAll('button')).find(btn => btn.textContent?.includes('Năm mới'));
+    expect(newYearBtn).toBeDefined();
+    await act(async () => newYearBtn?.click());
+    expect(landing()?.dataset.season).toBe('new-year');
+    expect(landing()?.querySelector('[data-season-decor="new-year"]')).not.toBeNull();
+    expect(container.querySelector('.landing-firework')).not.toBeNull();
+    expect(localStorage.getItem('cvp-season-theme')).toBe('new-year');
+    const defaultButton = landing()?.querySelector<HTMLButtonElement>('button');
+    await act(async () => defaultButton?.click());
+    expect(defaultButton?.getAttribute('aria-pressed')).toBe('true');
+    expect(landing()?.dataset.season).toBe('default');
+    expect(landing()?.querySelector('[data-season-decor]')).toBeNull();
+    expect(container.querySelector('.landing-firework')).toBeNull();
+  });
+
   it('mở hộp thoại, nhập tên và vào giao diện khám phá', async () => {
     await render();
     const button = Array.from(container.querySelectorAll('button')).find(item => item.textContent?.includes('Vào nhanh bằng Chế độ Khách'));

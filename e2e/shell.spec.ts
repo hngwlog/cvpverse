@@ -178,8 +178,48 @@ test('reports an unavailable backend', async ({ page }) => {
 test('respects the system reduced motion preference', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
+  await page.getByRole('button', { name: 'Năm mới / Tết' }).click();
+  await expect(page.locator('.landing-fx-layer')).toBeHidden();
   const transitionDuration = await page.locator('.landing-option-primary').evaluate(
     el => getComputedStyle(el).transitionDuration,
   );
   expect(parseFloat(transitionDuration)).toBeLessThanOrEqual(0.001);
+});
+
+test('switches seasonal themes in game without remounting and remembers the choice', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Giáng sinh' }).click();
+  await expect(page.locator('.landing-simple')).toHaveAttribute('data-season', 'christmas');
+  await page.getByRole('button', { name: /Vào nhanh bằng Chế độ Khách/ }).click();
+  await page.getByRole('button', { name: /Tiếp tục với tư cách khách/ }).click();
+  const canvas = page.locator('.game-viewport canvas');
+  await expect(canvas).toHaveCount(1);
+  await expect(page.getByText('Đang tải bản đồ thử nghiệm…')).toBeHidden();
+  await canvas.evaluate(element => { element.dataset.seasonTest = 'original'; });
+  await page.getByRole('navigation', { name: 'Điều khiển trò chơi' }).getByRole('button', { name: 'Cài đặt' }).click();
+  const themes = page.getByRole('group', { name: 'Hiệu ứng mùa và lễ hội' });
+  await expect(themes.getByRole('button', { name: 'Giáng sinh' })).toHaveAttribute('aria-pressed', 'true');
+  for (const name of ['Mặc định', 'Giáng sinh', 'Năm mới / Tết']) {
+    const button = themes.getByRole('button', { name });
+    await button.click();
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await expect(canvas).toHaveCount(1);
+    await expect(canvas).toHaveAttribute('data-season-test', 'original');
+  }
+  await page.getByRole('dialog', { name: 'Cài đặt' }).getByRole('button', { name: 'Đóng' }).click();
+  await page.getByRole('button', { name: 'Hướng dẫn', exact: true }).click();
+  await page.getByRole('button', { name: 'Đại sảnh chính', exact: true }).click();
+  await expect(page.locator('.room-banner')).toContainText('Đại sảnh chính');
+  await page.getByRole('navigation', { name: 'Điều khiển trò chơi' }).getByRole('button', { name: 'Cài đặt' }).click();
+  await expect(themes.getByRole('button', { name: 'Năm mới / Tết' })).toHaveAttribute('aria-pressed', 'true');
+  await themes.getByRole('button', { name: 'Giáng sinh' }).click();
+  await expect(canvas).toHaveAttribute('data-season-test', 'original');
+  await themes.getByRole('button', { name: 'Năm mới / Tết' }).click();
+  await page.getByRole('switch', { name: /Giảm chuyển động/ }).check();
+  await page.reload();
+  await expect(page.locator('.landing-simple')).toHaveAttribute('data-season', 'new-year');
+  await expect(page.locator('.landing-fx-layer')).toBeHidden();
+  expect(errors).toEqual([]);
 });

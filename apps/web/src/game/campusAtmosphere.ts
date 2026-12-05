@@ -1,5 +1,7 @@
 import type Phaser from 'phaser';
 import { DEFAULT_APPEARANCE, type PlayerAppearance } from '../playerProfile';
+import type { SeasonThemeId } from '../seasonTheme';
+import { createCampusFestival } from './campusFestival';
 import {
   AVATAR_DIRECTIONS,
   AVATAR_FRAME_HEIGHT,
@@ -12,6 +14,7 @@ import type { GameMap, MapLayer, MapObject } from './mapValidator.mjs';
 
 export type AtmosphereHandle = {
   update(time: number, deltaMs: number): void;
+  setSeason(season: SeasonThemeId): void;
 };
 
 type LeafParticle = {
@@ -269,6 +272,8 @@ export function createCampusAtmosphere(
   map: GameMap,
   world: { width: number; height: number },
   reducedMotion: boolean,
+  initialSeason: SeasonThemeId = 'default',
+  entrance?: { x: number; y: number },
 ): AtmosphereHandle {
   const objectsLayer = map.layers.find(item => item.name === 'Objects');
   const pathsLayer = map.layers.find(item => item.name === 'Paths');
@@ -295,12 +300,18 @@ export function createCampusAtmosphere(
     { x: world.width * 0.85, y: world.height * 0.35, w: 250, h: 95, vx: 12.5, vy: 2.6 },
   ];
 
+  let activeSeason: SeasonThemeId = initialSeason;
+  const renderSeasonDecor = entrance ? createCampusFestival(scene, map, entrance) : undefined;
+
   const leafFx = reducedMotion ? null : (scene.add.graphics() as GraphicsWithCurves);
   leafFx?.setDepth(world.height + 3);
-  const leafPalette = [0xf2ba54, 0x9cd96b, 0xf2959c, 0x74c668];
-  const leaves: LeafParticle[] = Array.from({ length: 16 }, (_, i) => ({
-    x: ((i * 197 + 83) % Math.max(1, world.width)),
-    y: ((i * 131 + 47) % Math.max(1, world.height)),
+  const seasonTintFx = typeof scene.add.graphics === 'function' ? (scene.add.graphics() as GraphicsWithCurves) : null;
+  seasonTintFx?.setDepth(world.height + 4);
+
+  const leafPalette = [0xf2ba54, 0x9cd96b, 0xd49a41, 0x74c668];
+  const leaves: LeafParticle[] = Array.from({ length: 10 }, (_, i) => ({
+    x: ((i * 197 + 83) % 997) / 997,
+    y: ((i * 131 + 47) % 991) / 991,
     vx: 10 + (i % 4) * 3.2,
     vy: 7 + (i % 3) * 2.4,
     phase: i * 1.13,
@@ -308,6 +319,67 @@ export function createCampusAtmosphere(
     color: leafPalette[i % leafPalette.length] ?? 0x9cd96b,
     size: i % 3 === 0 ? 3 : 2,
   }));
+
+  const snowPalette = [0xffffff, 0xe3f4ff, 0xf2faff];
+  const snowflakes: LeafParticle[] = Array.from({ length: 16 }, (_, i) => ({
+    x: ((i * 173 + 41) % 997) / 997,
+    y: ((i * 109 + 29) % 991) / 991,
+    vx: -5 + (i % 5) * 2.4,
+    vy: 11 + (i % 4) * 4,
+    phase: i * 0.91,
+    amp: 6 + (i % 4) * 2.5,
+    color: snowPalette[i % snowPalette.length] ?? 0xffffff,
+    size: i % 4 === 0 ? 3 : 2,
+  }));
+
+  const blossomPalette = [0xff9eb5, 0xffc2d1, 0xffd54f, 0xffe57f, 0xff758f];
+  const blossoms: LeafParticle[] = Array.from({ length: 12 }, (_, i) => ({
+    x: ((i * 163 + 53) % 997) / 997,
+    y: ((i * 127 + 67) % 991) / 991,
+    vx: 8 + (i % 4) * 2.6,
+    vy: 8 + (i % 4) * 3,
+    phase: i * 1.07,
+    amp: 7 + (i % 3) * 3,
+    color: blossomPalette[i % blossomPalette.length] ?? 0xff9eb5,
+    size: i % 3 === 0 ? 3 : 2,
+  }));
+
+  const fireworkSeeds = [
+    { x: 0.18, y: 0.23, color: 0xffd54f, offset: 0 },
+    { x: 0.82, y: 0.23, color: 0xff887f, offset: 7 },
+  ];
+
+  function renderSeasonOverlay(time: number) {
+    if (!seasonTintFx || typeof seasonTintFx.clear !== 'function') return;
+    seasonTintFx.clear();
+    const view = scene.cameras?.main.worldView;
+    if (activeSeason === 'christmas') {
+      seasonTintFx.fillStyle(0xffdfa1, 0.06);
+      seasonTintFx.fillRect(0, 0, world.width, world.height);
+    } else if (activeSeason === 'new-year') {
+      seasonTintFx.fillStyle(0xffc46e, 0.06);
+      seasonTintFx.fillRect(0, 0, world.width, world.height);
+      if (!reducedMotion && view && view.width > 0) {
+        const t = time / 1000;
+        for (const fw of fireworkSeeds) {
+          const cycle = (t + fw.offset) % 14;
+          if (cycle > 1.6) continue;
+          const progress = cycle / 1.6;
+          const radius = 7 + progress * 25;
+          const alpha = Math.sin(progress * Math.PI) * 0.83;
+          const centerX = view.x + fw.x * view.width;
+          const centerY = view.y + fw.y * view.height;
+          seasonTintFx.fillStyle(fw.color, alpha);
+          for (let ray = 0; ray < 8; ray += 1) {
+            const angle = (ray / 8) * Math.PI * 2 + progress * 0.25;
+            const px = centerX + Math.cos(angle) * radius;
+            const py = centerY + Math.sin(angle) * radius + progress * progress * 8;
+            seasonTintFx.fillRect(px - 1, py - 1, 2, 2);
+          }
+        }
+      }
+    }
+  }
 
   function renderPond(time: number) {
     if ((!pond && !basin) || !pondFx || typeof pondFx.clear !== 'function') return;
@@ -348,11 +420,21 @@ export function createCampusAtmosphere(
   }
 
   renderPond(0);
+  renderSeasonDecor?.(activeSeason);
+  renderSeasonOverlay(0);
 
   return {
+    setSeason(nextSeason: SeasonThemeId) {
+      if (nextSeason === activeSeason) return;
+      activeSeason = nextSeason;
+      leafFx?.clear?.();
+      renderSeasonDecor?.(activeSeason);
+      renderSeasonOverlay(0);
+    },
     update(time: number, deltaMs: number) {
-      renderPond(time);
       if (reducedMotion) return;
+      renderPond(time);
+      if (activeSeason !== 'default') renderSeasonOverlay(time);
       const dt = Math.min(deltaMs, 100) / 1000;
 
       if (trafficFx && typeof trafficFx.clear === 'function') {
@@ -402,20 +484,40 @@ export function createCampusAtmosphere(
 
       if (leafFx && typeof leafFx.clear === 'function') {
         leafFx.clear();
+        const view = scene.cameras?.main.worldView;
+        if (!view || view.width <= 0 || view.height <= 0) return;
         const t = time / 1000;
-        for (const leaf of leaves) {
-          leaf.x += leaf.vx * dt;
-          leaf.y += leaf.vy * dt;
-          if (leaf.x > world.width + 16) leaf.x = -12;
-          if (leaf.y > world.height + 16) leaf.y = -12;
-          const swayX = leaf.x + Math.sin(t * 2.2 + leaf.phase) * leaf.amp;
-          const swayY = leaf.y + Math.cos(t * 1.7 + leaf.phase) * 2;
-          // Ground shadow below floating leaf
-          leafFx.fillStyle(0x1b3a2b, 0.16);
-          leafFx.fillRect(swayX + 2, swayY + 12, leaf.size + 1, 2);
-          // Sunlit leaf / petal
-          leafFx.fillStyle(leaf.color, 0.92);
-          leafFx.fillRect(swayX, swayY, leaf.size + 1, leaf.size);
+        const particles = activeSeason === 'christmas'
+          ? snowflakes
+          : activeSeason === 'new-year'
+            ? blossoms
+            : leaves;
+        const marginX = 16 / view.width;
+        const marginY = 16 / view.height;
+        for (const particle of particles) {
+          particle.x += particle.vx * dt / view.width;
+          particle.y += particle.vy * dt / view.height;
+          if (particle.x > 1 + marginX) particle.x = -marginX;
+          if (particle.x < -marginX) particle.x = 1 + marginX;
+          if (particle.y > 1 + marginY) particle.y = -marginY;
+          const swayX = view.x + particle.x * view.width + Math.sin(t * 2.2 + particle.phase) * particle.amp;
+          const swayY = view.y + particle.y * view.height + Math.cos(t * 1.7 + particle.phase) * 2;
+          // Fade near the middle so the player and interaction prompts stay clear.
+          const edge = Math.min(1, Math.max(0, (Math.abs((swayX - view.x) / view.width - 0.5) - 0.18) / 0.17));
+          if (edge === 0) continue;
+          if (activeSeason === 'christmas') {
+            leafFx.fillStyle(particle.color, 0.94 * edge);
+            leafFx.fillRect(swayX, swayY, particle.size, particle.size);
+          } else if (activeSeason === 'new-year') {
+            leafFx.fillStyle(particle.color, 0.88 * edge);
+            leafFx.fillRect(swayX - 1, swayY, particle.size + 2, particle.size - 1);
+            leafFx.fillRect(swayX, swayY - 1, particle.size, particle.size + 1);
+            leafFx.fillStyle(0xba4949, 0.48 * edge);
+            leafFx.fillRect(swayX + 1, swayY + 1, 1, 1);
+          } else {
+            leafFx.fillStyle(particle.color, 0.66 * edge);
+            leafFx.fillRect(swayX, swayY, particle.size + 1, particle.size - 1);
+          }
         }
       }
     },

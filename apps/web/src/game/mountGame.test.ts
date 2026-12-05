@@ -10,6 +10,8 @@ const mock = vi.hoisted(() => ({
   position: vi.fn(),
   texture: vi.fn(),
   objectDepth: vi.fn(),
+  drawRect: vi.fn<(depth: number, color: number, x: number, y: number) => void>(),
+  clearGraphics: vi.fn<(depth: number) => void>(),
   playerDepth: vi.fn(),
   bounds: vi.fn(),
   text: vi.fn(),
@@ -36,14 +38,16 @@ vi.mock('phaser', () => {
     add = {
       graphics: () => {
         if (mock.failWorld) throw new Error('cannot create world');
+        let depth = 0;
+        let color = 0;
         const graphics = {
-          fillStyle: () => graphics,
-          fillRect: () => graphics,
+          fillStyle: (nextColor: number) => { color = nextColor; return graphics; },
+          fillRect: (x: number, y: number) => { mock.drawRect(depth, color, x, y); return graphics; },
           fillEllipse: () => graphics,
           lineStyle: () => graphics,
           strokeEllipse: () => graphics,
-          clear: () => graphics,
-          setDepth: (depth: number) => { mock.objectDepth(depth); return graphics; },
+          clear: () => { mock.clearGraphics(depth); return graphics; },
+          setDepth: (nextDepth: number) => { depth = nextDepth; mock.objectDepth(depth); return graphics; },
         };
         return graphics;
       },
@@ -67,6 +71,7 @@ vi.mock('phaser', () => {
     };
     cameras = {
       main: {
+        worldView: { x: 962, y: 1800, width: 260, height: 376 },
         setZoom: vi.fn(),
         setBackgroundColor: mock.bgColor,
         getWorldPoint: (x: number, y: number) => ({ x, y }),
@@ -97,6 +102,70 @@ function campus() {
 }
 
 describe('game scene lifecycle', () => {
+  it('carries the theme into interiors and clears their decor when returning to default', () => {
+    prepareObserver();
+    mock.failWorld = false;
+    const onError = vi.fn();
+    const handle = mountGame(document.createElement('div'), {
+      mapId: 'campus-cvp', season: 'christmas', reducedMotion: true, onReady: vi.fn(), onError,
+    });
+    campus().create();
+    expect(handle.enterRoom('room-lobby', 'from-campus')).toBe(true);
+    mock.drawRect.mockClear();
+    campus().create();
+    expect(mock.drawRect).toHaveBeenCalledWith(-0.28, 0x2b5a48, 466, 305);
+    expect(mock.drawRect.mock.calls.some(([depth, color]) => depth === 373.4 && color === 0x2b7859)).toBe(true);
+
+    mock.drawRect.mockClear();
+    handle.setSeason?.('new-year');
+    expect(mock.drawRect).toHaveBeenCalledWith(-0.28, 0x9a3a35, 466, 305);
+    expect(mock.drawRect.mock.calls.some(([depth, color]) => depth === 373.4 && color === 0xe6553d)).toBe(true);
+
+    mock.clearGraphics.mockClear();
+    mock.drawRect.mockClear();
+    handle.setSeason?.('default');
+    expect(mock.clearGraphics).toHaveBeenCalledWith(-0.28);
+    expect(mock.clearGraphics).toHaveBeenCalledWith(373.4);
+    expect(mock.drawRect).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
+    handle.destroy();
+  });
+
+  it.each([false, true])('draws seasonal particles inside the entrance viewport only with motion enabled (%s)', reducedMotion => {
+    prepareObserver();
+    mock.failWorld = false;
+    const handle = mountGame(document.createElement('div'), {
+      mapId: 'campus-cvp', reducedMotion, onReady: vi.fn(), onError: vi.fn(),
+    });
+    const scene = campus();
+    scene.create();
+    handle.setActive(true);
+    const worldHeight = mock.bounds.mock.calls.at(-1)?.[3];
+    expect(typeof worldHeight).toBe('number');
+    for (const [season, particleColor] of [['default', 0xf2ba54], ['christmas', 0xffffff], ['new-year', 0xff9eb5]] as const) {
+      mock.drawRect.mockClear();
+      handle.setSeason?.(season);
+      const decorColor = season === 'christmas' ? 0x2b7859 : 0xe6553d;
+      const decorations = mock.drawRect.mock.calls.filter(([depth, color]) => depth === 2058 && color === decorColor);
+      expect(decorations.length > 0).toBe(season !== 'default');
+      expect(decorations.every(([, , x]) => Math.abs(x - 1092) > 75)).toBe(true);
+      if (season !== 'default') {
+        const props = mock.drawRect.mock.calls.filter(([, color]) => color === decorColor);
+        expect(props.some(([depth, , x]) => depth > 1700 && depth < 1820 && x > 1400)).toBe(true);
+        expect(props.some(([depth, , x]) => depth > 1000 && depth < 1200 && x > 1500)).toBe(true);
+        expect(props.some(([depth, , x]) => depth > 750 && depth < 900 && x < 850)).toBe(true);
+      }
+      mock.drawRect.mockClear();
+      scene.update(1000, 16);
+      const particles = mock.drawRect.mock.calls.filter(([depth]) => depth === Number(worldHeight) + 3);
+      const visible = particles.some(([, color, x, y]) =>
+        color === particleColor && x >= 962 && x <= 1222 && y >= 1800 && y <= 2176);
+      expect(visible).toBe(!reducedMotion);
+      expect(particles.some(([, , x]) => Math.abs(x - 1092) < 40)).toBe(false);
+    }
+    handle.destroy();
+  });
+
   it('keeps the player legible across viewport sizes with a bounded camera zoom', () => {
     expect(cameraZoom(1440, 900)).toBe(2);
     expect(cameraZoom(390, 844)).toBe(1.5);

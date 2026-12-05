@@ -1,9 +1,11 @@
 import Phaser from 'phaser';
 import type { PlayerAppearance } from '../playerProfile';
+import type { SeasonThemeId } from '../seasonTheme';
 import { AVATAR_ORIGIN, AVATAR_WALK_FRAME_COUNT, avatarTextureKey, type AvatarDirection } from './avatarSprite';
 import { createCampusAtmosphere, createChibiPlayerTextures, type AtmosphereHandle } from './campusAtmosphere';
 import { canMoveBetweenDormSpawns, dormCorridorForFloor, dormSection } from './dormLayout';
 import { createInteriorSignage, type InteriorSignageHandle } from './interiorSignage';
+import { createInteriorFestival } from './interiorFestival';
 import {
   createCollisionGrid,
   findPath,
@@ -76,6 +78,7 @@ type Callbacks = {
   onReady: () => void;
   onError: (error: Error) => void;
   reducedMotion?: boolean;
+  season?: SeasonThemeId;
   mapId?: string;
   guestName?: string;
   playerAppearance?: PlayerAppearance;
@@ -100,6 +103,7 @@ export type GameHandle = {
   setFloor: (floor: FloorNumber) => void;
   setDormFloor: (dormFloor: DormFloorNumber) => void;
   setClassSlot: (slot: ClassSlotNumber) => void;
+  setSeason?: (season: SeasonThemeId) => void;
   destroy: () => void;
 };
 
@@ -134,7 +138,9 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     refreshSignage: () => void;
     moveTo: (target: Vector) => void;
     clearPath: () => void;
+    setSeason: (season: SeasonThemeId) => void;
   } | null = null;
+  let currentSeason: SeasonThemeId = callbacks.season ?? 'default';
   let vehicleVelocity: Vector = { x: 0, y: 0 };
   const clearInput = () => {
     keys.clear();
@@ -543,6 +549,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     private sportMarkerFx: Phaser.GameObjects.Graphics | undefined;
     private atmosphere: AtmosphereHandle | undefined;
     private signage: InteriorSignageHandle | undefined;
+    private interiorFestival: ((season: SeasonThemeId) => void) | undefined;
     private world = { x: 0, y: 0, width: map.width * 32, height: map.height * 32 };
     private grid = createCollisionGrid(this.world, getLayer(map, 'Collision').objects ?? []);
     private portals: PortalMetadata[] = [];
@@ -769,10 +776,14 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
         });
       }
       if (currentRoom.kind === 'exterior') {
-        this.atmosphere = createCampusAtmosphere(this, activeMap, this.world, Boolean(callbacks.reducedMotion));
+        const entrance = currentMapId === 'campus-cvp' ? spawns.find(point => point.name === 'default') : undefined;
+        this.atmosphere = createCampusAtmosphere(this, activeMap, this.world, Boolean(callbacks.reducedMotion), currentSeason, entrance);
         this.signage = undefined;
+        this.interiorFestival = undefined;
       } else {
         this.atmosphere = undefined;
+        this.interiorFestival = createInteriorFestival(this, currentRoom.kind);
+        this.interiorFestival(currentSeason);
         this.signage = createInteriorSignage(this, currentRoom.kind, currentRoom.mapId, this.world.height, {
           floor: currentFloor,
           slot: currentSlot,
@@ -904,6 +915,10 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
       sceneMap = activeMap;
       sceneHandle = {
         getPosition: () => this.position,
+        setSeason: (nextSeason: SeasonThemeId) => {
+          this.atmosphere?.setSeason(nextSeason);
+          this.interiorFestival?.(nextSeason);
+        },
         reloadMap: () => {
           this.clearMovePath();
           this.scene.start('Preload');
@@ -1251,6 +1266,10 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     setFloor,
     setDormFloor,
     setClassSlot,
+    setSeason(nextSeason: SeasonThemeId) {
+      currentSeason = nextSeason;
+      if (!destroyed && !failed) sceneHandle?.setSeason(nextSeason);
+    },
     destroy() {
       if (destroyed) return;
       destroyed = true;
