@@ -168,19 +168,31 @@ export function registerSafetyRoutes(
       return fail(response, 403);
     }
     const { action, ...data } = input;
-    const result = await store.chat(action, session.userId, { ...data, revision: session.revision });
-    if (!session.active()) return fail(response, 401);
-    if (!accept(result, response)) return;
-    if (action === 'read') {
-      response.json(publicChatSnapshot(result, true));
-      return;
+    const roomToken = input.action === 'send' ? input.roomToken : undefined;
+    const publishBubble = roomToken && multiplayer?.prepareChatBubble(roomToken, session.userId, session.revision);
+    const payload = input.action === 'send' ? { id: input.id, text: input.text } : data;
+    const releaseBubbleFilter = (action === 'block' || action === 'mute')
+      ? multiplayer?.suspendChatBubbles(session.userId) : undefined;
+    try {
+      const result = await store.chat(action, session.userId, { ...payload, revision: session.revision });
+      if (!session.active()) return fail(response, 401);
+      if (!accept(result, response)) return;
+      if (action === 'read') {
+        response.json(publicChatSnapshot(result, true));
+        return;
+      }
+      if (result.ok !== true) throw new Error('Invalid chat action response');
+      if (input.action === 'send' && typeof input.text === 'string' && result.inserted === true && publishBubble) {
+        publishBubble(input.text);
+      }
+      if ((action === 'block' || action === 'mute') && typeof result.subject === 'string'
+        && result.subject.startsWith('account:') && isAccountId(result.subject.slice(8))) {
+        await multiplayer?.refreshRelationships(`account:${session.userId}`, result.subject);
+      }
+      response.json({ ok: true });
+    } finally {
+      releaseBubbleFilter?.();
     }
-    if (result.ok !== true) throw new Error('Invalid chat action response');
-    if ((action === 'block' || action === 'mute') && typeof result.subject === 'string'
-      && result.subject.startsWith('account:') && isAccountId(result.subject.slice(8))) {
-      await multiplayer?.refreshRelationships(`account:${session.userId}`, result.subject);
-    }
-    response.json({ ok: true });
   });
 
   app.use('/api/safety', (request, response, next) => {

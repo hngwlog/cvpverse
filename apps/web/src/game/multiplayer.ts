@@ -33,6 +33,7 @@ export interface MultiplayerConnection {
   interact: (request?: { portal: string; floor?: MultiplayerFloor } | { seat: string } | { stand: true }) => void;
   submitSafety: (target: string, input: RoomSafetyAction) => Promise<void>;
   getGuestChatToken: () => string | undefined;
+  getAccountChatRoomToken: () => string | undefined;
   close: () => void;
 }
 
@@ -347,6 +348,9 @@ export function connectMultiplayer(
         throw new Error('Không còn kết nối với phòng.');
       }
       await postRoomSafety(token, target, input, options.accountId, lifetime.signal);
+    },
+    getAccountChatRoomToken() {
+      if (options.accountId && room?.connection.isOpen && snapshot && !pending) return token;
     },
     getGuestChatToken() {
       if (!options.accountId && room?.connection.isOpen && snapshot && !pending) return token;

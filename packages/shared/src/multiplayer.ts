@@ -1,3 +1,4 @@
+import { isChatText } from './chat.js';
 import type { AccountProfile } from './index.js';
 
 export const MULTIPLAYER_VERSION = 1;
@@ -106,6 +107,7 @@ export interface MultiplayerPlayer {
   direction: 'up' | 'down' | 'left' | 'right';
   moving: boolean;
   seated?: boolean;
+  chatBubble?: string;
 }
 
 export interface MultiplayerSnapshot {
@@ -171,6 +173,7 @@ function isPlayer(value: unknown): value is MultiplayerPlayer {
     && typeof value.alias === 'string' && /^Khách [\dA-F]{8}$/.test(value.alias)
     && isMultiplayerAppearance(value.appearance)
     && (value.direction === 'up' || value.direction === 'down' || value.direction === 'left' || value.direction === 'right')
+    && (value.chatBubble === undefined || isChatText(value.chatBubble))
     && typeof value.moving === 'boolean'
     && (value.seated === undefined || typeof value.seated === 'boolean');
 }

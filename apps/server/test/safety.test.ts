@@ -228,8 +228,9 @@ it('shares chat between campus and lobby, rechecks eligibility, and routes chat 
   chat.mockImplementation(async (action, actor, data) => {
     if (action === 'send' && actor === player) {
       expect(data).toEqual({ id: nonce, text, revision: 0 });
+      const inserted = !hasMessage;
       hasMessage = true;
-      return { ok: true };
+      return { ok: true, inserted };
     }
     if (action === 'read') {
       const visible = hasMessage && !(actor === moderator && b.blocks.includes(`account:${player}`))
@@ -277,11 +278,23 @@ it('shares chat between campus and lobby, rechecks eligibility, and routes chat 
   expect((await snapshot(sender, 1)).mapId).toBe('campus-cvp');
   expect((await request({ ...send, mapId: 'room-lobby' }, aHeaders)).status).toBe(400);
   expect((await request(send, { ...aHeaders, Origin: 'https://outside.invalid' })).status).toBe(403);
-  expect((await request(send, aHeaders)).status).toBe(200);
-  expect((await request(send, aHeaders)).status).toBe(200);
+  const witnessState = accounts.get(reviewer);
+  if (!witnessState) throw new Error('Missing bubble witness');
+  const witnessOriginal = { ...witnessState };
+  witnessState.membership = 'verified';
+  witnessState.ageEligibility = 'adult';
+  const witness = await join(staff);
+  await snapshot(witness, 2);
+  expect((await request({ ...send, roomToken: sender.token }, aHeaders)).status).toBe(200);
+  await vi.waitFor(() => expect(sender.latest()?.players.find(peer => peer.id === sender.latest()?.selfId)?.chatBubble).toBe(text));
+  await vi.waitFor(() => expect(witness.latest()?.players.some(peer => peer.chatBubble === text)).toBe(true));
+  expect(receiver.latest()?.players.every(peer => peer.chatBubble === undefined)).toBe(true);
+  await witness.room.leave();
+  expect((await request({ ...send, roomToken: sender.token }, aHeaders)).status).toBe(200);
   expect(await (await request(read, bHeaders)).json()).toEqual({ canSend: true, messages: [{ ...message, own: false }] });
   const guest = await join();
   await snapshot(guest, 2);
+  expect(guest.latest()?.players.every(peer => peer.chatBubble === undefined)).toBe(true);
   const guestSnapshot = await request({ ...read, token: guest.token });
   expect(guestSnapshot.status).toBe(200);
   expect(await guestSnapshot.json()).toEqual({ canSend: false, messages: [{ ...message, own: false }] });
@@ -303,11 +316,17 @@ it('shares chat between campus and lobby, rechecks eligibility, and routes chat 
   for (let i = 0; i < 30; i++) await request(read, bHeaders);
   expect((await request(read, bHeaders)).status).toBe(429);
   expect((await fetch(baseUrl + '/api/safety/access', { headers: bHeaders })).status).toBe(200);
+  await vi.waitFor(() => expect(sender.latest()?.players.every(peer => peer.chatBubble === undefined)).toBe(true),
+    { timeout: 5000 });
+  expect((await request({ ...send, roomToken: sender.token }, aHeaders)).status).toBe(200);
+  await new Promise(resolve => setTimeout(resolve, 250));
+  expect(sender.latest()?.players.every(peer => peer.chatBubble === undefined)).toBe(true);
   await Promise.all([sender.room.leave(), receiver.room.leave(), guest.room.leave()]);
   await vi.waitFor(async () => expect((await request({ ...read, token: guest.token })).status).toBe(403));
   Object.assign(a, state);
   Object.assign(b, state, { moderator: true });
-}, 12_000);
+  Object.assign(witnessState, witnessOriginal);
+}, 15_000);
 
 it('uses room handles, hides blocked targets both ways, and revokes open sockets and old HTTP sessions', async () => {
   const { headers } = await signIn('player');

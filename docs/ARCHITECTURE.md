@@ -81,3 +81,7 @@ Nhà ăn mẫu, Nhà đa năng và Bể bơi dùng registry và route Tiled gi�
 ## R4 — Giao thông production
 
 Pages chuyển tiếp HTTP cùng origin và WebSocket tới cùng một Fly Machine. Origin chính xác và khóa Pages–Fly giữ API staging sau Cloudflare Access; trình duyệt không được cấp khóa. Production mặc định tắt multiplayer và chat; bật cờ multiplayer không mở chat. Bản web production không chứa các bản đồ nội thất KTX/B1. Xem [QA R4 và rollback](./qa/R4.md).
+
+## R5 — Bong bóng chat trong phòng online
+
+Feed M12 vẫn độc lập với bản đồ. Tin đã được RPC ghi mới có thể gắn bản xem trước ngắn với phiên avatar xác thực của người gửi. Server lọc bong bóng theo quyền chat và quyền thấy người chơi trong snapshot hiện tại, không gửi token phòng hoặc định danh tài khoản trong snapshot. Cờ hosted mặc định tắt; xem [QA R5](./qa/R5.md) trước khi bật.

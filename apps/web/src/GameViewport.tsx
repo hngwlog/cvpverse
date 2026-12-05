@@ -115,6 +115,7 @@ export function GameViewport({
   const [stick, setStick] = useState({ x: 0, y: 0 });
   const [systemReducedMotion, setSystemReducedMotion] = useState(() => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const activeDockTab = communityChatEnabled && (dockTab === 'chat' || dockTab === 'friends') ? null : dockTab;
+  const getAccountChatRoomToken = useCallback(() => gameRef.current?.getAccountChatRoomToken?.(), []);
   const getGuestChatToken = useCallback(() => gameRef.current?.getGuestChatToken?.(), []);
   const effectiveActive = active && !stairsOpen && !activeDialogue && !activeSport && activeDockTab !== 'chat'
     && !(multiplayer && roomSafetyEnabled && safetyOpen);
@@ -742,7 +743,7 @@ export function GameViewport({
       )}
       {communityChatEnabled && (communityChatAccountId || (multiplayer && !multiplayerAccountId)) && (
         <CommunityChat key={communityChatAccountId ?? 'guest'} accountId={communityChatAccountId}
-          getGuestToken={getGuestChatToken} relationshipRevision={relationshipRevision} />
+          getGuestToken={getGuestChatToken} getAccountRoomToken={getAccountChatRoomToken} relationshipRevision={relationshipRevision} />
       )}
     </div>
     {status === 'ready' && interaction && !stairsOpen && !activeDialogue && !activeSport && (

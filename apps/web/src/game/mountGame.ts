@@ -113,6 +113,7 @@ export type GameHandle = {
   setSeason?: (season: SeasonThemeId) => void;
   submitRoomSafety?: MultiplayerConnection['submitSafety'];
   getGuestChatToken?: MultiplayerConnection['getGuestChatToken'];
+  getAccountChatRoomToken?: MultiplayerConnection['getAccountChatRoomToken'];
   destroy: () => void;
 };
 
@@ -1225,7 +1226,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
       const target = snap ? self : onlineVisualTarget(self, intent, this.grid);
       const position = interpolateAvatar(this.player, target, delta, snap);
       this.applyPlayerVisual(frame, position);
-      this.multiplayerAvatars?.update(snapshot.players, self.id, delta, Boolean(callbacks.reducedMotion));
+      this.multiplayerAvatars?.update(snapshot.players, self.id, delta, Boolean(callbacks.reducedMotion), position);
       this.drawMoveMarker(time);
       this.updateLandmark(this.position);
       this.updateInteraction(this.position);
@@ -1439,6 +1440,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
   return {
     submitRoomSafety: multiplayer?.submitSafety,
     getGuestChatToken: multiplayer?.getGuestChatToken,
+    getAccountChatRoomToken: multiplayer?.getAccountChatRoomToken,
     setInput(vector) {
       touch = active ? normalize(vector) : { x: 0, y: 0 };
       if (touch.x || touch.y) sceneHandle?.clearPath();

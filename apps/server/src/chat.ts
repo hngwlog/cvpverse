@@ -7,14 +7,15 @@ import type { ReturnTypeOfMultiplayer } from './multiplayer.js';
 
 export function readChatInput(value: unknown) {
   if (!isMultiplayerRecord(value)) return null;
-  const { action, token, id, text, reason } = value;
+  const { action, token, id, text, reason, roomToken } = value;
   const size = Object.keys(value).length;
   if (action === 'read' && (size === 1 || (size === 2 && isMultiplayerToken(token)))) {
     return { action, token: isMultiplayerToken(token) ? token : undefined };
   }
   if (!isAccountId(id)) return null;
-  if (action === 'send' && size === 3 && typeof text === 'string' && isChatText(text.trim())) {
-    return { action, id, text: text.trim() };
+  if (action === 'send' && (size === 3 || (size === 4 && isMultiplayerToken(roomToken)))
+    && typeof text === 'string' && isChatText(text.trim())) {
+    return { action, id, text: text.trim(), roomToken: isMultiplayerToken(roomToken) ? roomToken : undefined };
   }
   if ((action === 'block' || action === 'mute') && size === 2) return { action, id };
   if (action === 'report' && size === 3 && SAFETY_REPORT_REASONS.some(code => code === reason)) {

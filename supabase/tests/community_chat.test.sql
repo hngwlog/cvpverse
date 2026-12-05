@@ -67,7 +67,7 @@ select is(public.cvp_chat('send', '52000000-0000-4000-8000-000000000001',
   '{"error":"invalid"}'::jsonb, 'Unicode whitespace does not count as a message');
 select is(public.cvp_chat('send', '52000000-0000-4000-8000-000000000001',
   '{"revision":0,"id":"62000000-0000-4000-8000-000000000001","text":"<b>Xin chào</b>"}'),
-  '{"ok":true}'::jsonb, 'the RPC accepts plain text even if it resembles markup');
+  '{"ok":true,"inserted":true}'::jsonb, 'the RPC accepts plain text even if it resembles markup');
 select is(public.cvp_chat('send', '52000000-0000-4000-8000-000000000001',
   '{"revision":0,"id":"62000000-0000-4000-8000-000000000001","text":"<b>Xin chào</b>"}'),
   '{"ok":true}'::jsonb, 'a reconnect retry returns the initial send result');
@@ -163,7 +163,7 @@ select is((select chat_message_id from cvp_safety_private.reports where id = cur
 set local role service_role;
 select is(public.cvp_chat('send', '52000000-0000-4000-8000-000000000002',
   jsonb_build_object('revision', 0, 'id', gen_random_uuid(), 'text', 'Tin thử thêm ' || number)),
-  '{"ok":true}'::jsonb, 'the account can send within the short burst limit')
+  '{"ok":true,"inserted":true}'::jsonb, 'the account can send within the short burst limit')
   from generate_series(1, 3) as fixture(number);
 select is(public.cvp_chat('send', '52000000-0000-4000-8000-000000000002',
   jsonb_build_object('revision', 0, 'id', gen_random_uuid(), 'text', 'Tin vượt giới hạn')),

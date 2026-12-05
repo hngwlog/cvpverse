@@ -197,7 +197,6 @@ export function readMultiplayerOptions(env: NodeJS.ProcessEnv = process.env) {
 }
 
 export function readCommunityChatOptions(env: NodeJS.ProcessEnv = process.env): CommunityChatOptions {
-  const enabled = ['development', 'test'].includes(env.NODE_ENV ?? '')
-    && readBooleanFlag(env.CVP_COMMUNITY_CHAT, 'CVP_COMMUNITY_CHAT', false);
+  const enabled = readBooleanFlag(env.CVP_COMMUNITY_CHAT, 'CVP_COMMUNITY_CHAT', false);
   return { enabled, guestRead: enabled && readBooleanFlag(env.CVP_COMMUNITY_CHAT_GUEST_READ, 'CVP_COMMUNITY_CHAT_GUEST_READ', false) };
 }

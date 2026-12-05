@@ -41,14 +41,22 @@ export function onlineVisualTarget(player: OnlinePlayer, intent: Vector, grid: C
 }
 
 export class MultiplayerAvatars {
+  private readonly bubbles = new Map<string, { text: string; label: Phaser.GameObjects.Text }>();
   private readonly nodes = new Map<string, RemoteNode>();
 
   constructor(private readonly scene: Phaser.Scene, private readonly labelDepth: number) {}
 
-  update(players: readonly OnlinePlayer[], selfId: string, delta: number, reducedMotion: boolean) {
+  update(players: readonly OnlinePlayer[], selfId: string, delta: number, reducedMotion: boolean, selfPosition?: Vector) {
+    const speaking = new Set<string>();
     const seen = new Set<string>();
     for (const player of players) {
-      if (player.id === selfId) continue;
+      if (player.id === selfId) {
+        if (selfPosition && player.chatBubble) {
+          this.drawBubble(player.id, player.chatBubble, selfPosition);
+          speaking.add(player.id);
+        }
+        continue;
+      }
       seen.add(player.id);
       const node = this.nodes.get(player.id) ?? this.create(player);
       const position = interpolateAvatar(node.sprite, player, delta, reducedMotion);
@@ -57,13 +65,41 @@ export class MultiplayerAvatars {
       node.sprite.setPosition(position.x, position.y).setDepth(position.y)
         .setTexture(avatarTextureKey(player.direction, frame, node.prefix));
       node.label.setPosition(position.x, position.y - 40);
+      if (player.chatBubble) {
+        this.drawBubble(player.id, player.chatBubble, position);
+        speaking.add(player.id);
+      }
+    }
+    for (const [id, bubble] of this.bubbles) {
+      if (speaking.has(id)) continue;
+      bubble.label.destroy();
+      this.bubbles.delete(id);
     }
     for (const [id, node] of this.nodes) {
       if (!seen.has(id)) this.remove(id, node);
     }
   }
 
+  private drawBubble(id: string, text: string, position: Vector) {
+    let bubble = this.bubbles.get(id);
+    if (bubble?.text !== text) {
+      bubble?.label.destroy();
+      const characters = [...text];
+      const preview = characters.length > 72 ? characters.slice(0, 72).join('') + '…' : text;
+      const label = this.scene.add.text(position.x, position.y - 58, preview, {
+        fontFamily: 'system-ui, sans-serif', fontSize: '10px', color: '#17344d',
+        backgroundColor: '#fffdf8', padding: { x: 5, y: 3 }, align: 'center',
+        wordWrap: { width: 130, useAdvancedWrap: true },
+      }).setOrigin(0.5, 1).setDepth(this.labelDepth + 1);
+      bubble = { text, label };
+      this.bubbles.set(id, bubble);
+    }
+    bubble.label.setPosition(position.x, position.y - 58);
+  }
+
   clear() {
+    for (const { label } of this.bubbles.values()) label.destroy();
+    this.bubbles.clear();
     for (const [id, node] of this.nodes) this.remove(id, node);
   }
 

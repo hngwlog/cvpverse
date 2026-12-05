@@ -19,9 +19,10 @@ function statusOf(error: unknown) {
   return error instanceof ChatError ? error.status : 0;
 }
 
-export function CommunityChat({ accountId, getGuestToken, relationshipRevision }: {
+export function CommunityChat({ accountId, getGuestToken, getAccountRoomToken, relationshipRevision }: {
   accountId?: string;
   getGuestToken: () => string | undefined;
+  getAccountRoomToken?: () => string | undefined;
   relationshipRevision: number;
 }) {
   const regionId = useId();
@@ -226,12 +227,14 @@ export function CommunityChat({ accountId, getGuestToken, relationshipRevision }
         const id = attempt.current?.text === text ? attempt.current.id : createChatNonce();
         attempt.current = { id, text };
         followNewest.current = true;
-        void perform({ action: 'send', id, text });
+        const roomToken = getAccountRoomToken?.();
+        void perform({ action: 'send', id, text, ...(roomToken ? { roomToken } : {}) });
       }}>
         <label htmlFor={draftId}>Soạn tin nhắn</label>
         <textarea id={draftId} rows={2} maxLength={CHAT_TEXT_LIMIT * 2} value={draft} readOnly={busy}
           onChange={event => setDraft(event.currentTarget.value)} />
-        <button type="submit" disabled={!canWrite || busy || !draft.trim()}>Gửi tin</button>
+        <small>{[...draft].length}/{CHAT_TEXT_LIMIT} ký tự</small>
+        <button type="submit" disabled={!canWrite || busy || !draft.trim() || [...draft.trim()].length > CHAT_TEXT_LIMIT}>Gửi tin</button>
       </form>}
       {notice && <p role="status">{notice}</p>}
     </section>

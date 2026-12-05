@@ -41,6 +41,7 @@ type Guest = {
   alias: string;
   appearance: MultiplayerAppearance;
   placement: Placement;
+  chatBubble?: { text: string; expiresAt: number };
   disconnectedAt: number;
   pending?: Pending;
   detach?: (code?: number) => void;
@@ -62,8 +63,14 @@ type RoomOptions = {
   guests: Map<string, Guest>;
   valid: (guest: Guest) => boolean;
   canSee: (viewer: Guest, peer: Guest) => boolean;
+  canSeeBubble: (viewer: Guest, peer: Guest) => boolean;
   reserve: (guest: Guest, placement: Placement) => Promise<Admission>;
 };
+
+function canUseChat(guest: Guest) {
+  return Boolean(guest.account?.active() && guest.safety?.membership === 'verified'
+    && guest.safety.ageEligibility === 'adult' && !guest.safety.banned);
+}
 
 class PlaytestRoom extends Room<object, never, never, never> {
   private readonly occupants = new Map<string, Occupant>();
@@ -129,6 +136,7 @@ class PlaytestRoom extends Room<object, never, never, never> {
     if (occupant.seat) occupant.guest.placement.position = occupant.seat.standingPosition;
     occupant.guest.pending = undefined;
     occupant.guest.detach = undefined;
+    occupant.guest.chatBubble = undefined;
     occupant.guest.disconnectedAt = performance.now();
   }
 
@@ -246,7 +254,11 @@ class PlaytestRoom extends Room<object, never, never, never> {
       const snapshot: MultiplayerSnapshot = {
         version: MULTIPLAYER_VERSION, mapId: this.location.mapId, floor: this.location.floor,
         ...(this.location.doorId ? { doorId: this.location.doorId } : {}), selfId: occupant.guest.id,
-        players: players.filter(({ guest }) => this.context.canSee(occupant.guest, guest)).map(({ player }) => player),
+        players: players.filter(({ guest }) => this.context.canSee(occupant.guest, guest)).map(({ guest, player }) => {
+          const bubble = guest.chatBubble;
+          return bubble && bubble.expiresAt > now && this.context.canSeeBubble(occupant.guest, guest)
+            ? { ...player, chatBubble: bubble.text } : player;
+        }),
       };
       client.send('snapshot', snapshot);
     }
@@ -297,6 +309,7 @@ export function createMultiplayer(options: { allowedOrigins?: string[]; edgeKey?
   const guests = new Map<string, Guest>();
   const rooms = new Map<string, Promise<IRoomCache>>();
   const attemptCounts = new Map<string, number>();
+  const suspendedBubbleViewers = new Map<string, number>();
   const pendingBlocks = new Map<string, number>();
   let readAccount: ((request: Request) => Promise<RoomAccount | null>) | undefined;
   let resetAt = performance.now() + CONNECTION_LIMIT_MS;
@@ -496,7 +509,9 @@ export function createMultiplayer(options: { allowedOrigins?: string[]; edgeKey?
         verifyClient: allowsSocket,
       }),
     });
-    for (const roomId of MULTIPLAYER_ROOMS.keys()) gameServer.define(roomId, PlaytestRoom, { maps, guests, reserve, valid, canSee });
+    for (const roomId of MULTIPLAYER_ROOMS.keys()) {
+      gameServer.define(roomId, PlaytestRoom, { maps, guests, reserve, valid, canSee, canSeeBubble });
+    }
     const cleanupTimer = setInterval(pruneGuests, 30_000).unref();
     gameServer.onShutdown(() => {
       clearInterval(cleanupTimer);
@@ -589,6 +604,34 @@ export function createMultiplayer(options: { allowedOrigins?: string[]; edgeKey?
     }));
   }
 
+  function canSeeBubble(viewer: Guest, peer: Guest) {
+    return !suspendedBubbleViewers.has(viewer.subject) && !suspendedBubbleViewers.has(peer.subject)
+      && canUseChat(viewer) && canUseChat(peer);
+  }
+
+  function suspendChatBubbles(userId: string) {
+    const subject = 'account:' + userId;
+    suspendedBubbleViewers.set(subject, (suspendedBubbleViewers.get(subject) ?? 0) + 1);
+    return () => {
+      const count = suspendedBubbleViewers.get(subject) ?? 0;
+      if (count > 1) suspendedBubbleViewers.set(subject, count - 1);
+      else suspendedBubbleViewers.delete(subject);
+    };
+  }
+
+  function prepareChatBubble(token: string, userId: string, revision: number) {
+    const guest = safetyPeer(token);
+    if (!guest || guest.account?.userId !== userId || guest.account.revision !== revision || !canUseChat(guest)) return;
+    const connection = guest.detach;
+    return (text: string) => {
+      if (guest.detach === connection && safetyPeer(token) === guest && canUseChat(guest)) {
+        const characters = [...text];
+        const preview = characters.length > 72 ? characters.slice(0, 72).join('') + '…' : text;
+        guest.chatBubble = { text: preview, expiresAt: performance.now() + 4500 };
+      }
+    };
+  }
+
   function revokeSubject(subject: string, revision?: number) {
     for (const guest of guests.values()) {
       if (guest.subject === subject && (!guest.account || revision === undefined || guest.account.revision < revision)) remove(guest);
@@ -596,7 +639,7 @@ export function createMultiplayer(options: { allowedOrigins?: string[]; edgeKey?
   }
 
   return {
-    router, attach, beginBlock, safetyPeer, chatGuestVisibility, safetyTarget, rememberTarget, setRelationship, refreshRelationships, revokeSubject,
+    router, attach, beginBlock, prepareChatBubble, suspendChatBubbles, safetyPeer, chatGuestVisibility, safetyTarget, rememberTarget, setRelationship, refreshRelationships, revokeSubject,
     bindAccounts: (reader: typeof readAccount) => { readAccount = reader; },
   };
 }

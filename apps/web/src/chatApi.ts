@@ -4,7 +4,7 @@ import {
 } from '@cvpverse/shared';
 
 export type ChatWrite =
-  | { action: 'send'; id: string; text: string }
+  | { action: 'send'; id: string; text: string; roomToken?: string }
   | { action: 'block' | 'mute'; id: string }
   | { action: 'report'; id: string; reason: ReportReason };
 
@@ -24,7 +24,7 @@ async function requestChat(
   const response = await fetch(COMMUNITY_CHAT_PATH, {
     method: 'POST',
     headers,
-    credentials: accountId ? 'same-origin' : 'omit',
+    credentials: 'same-origin',
     cache: 'no-store',
     body: JSON.stringify(body),
     signal: AbortSignal.any([signal, AbortSignal.timeout(7_000)]),

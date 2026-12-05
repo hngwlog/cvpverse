@@ -13,7 +13,7 @@ describe('server configuration', () => {
     expect(readMultiplayerOptions({ ...env, CORS_ALLOWED_ORIGINS: 'https://preview.example.test' })).toMatchObject({
       enabled: true, allowedOrigins: ['https://preview.example.test'],
     });
-    expect(readCommunityChatOptions({ ...env, CVP_COMMUNITY_CHAT: 'true' }).enabled).toBe(false);
+    expect(readCommunityChatOptions(env).enabled).toBe(false);
   });
   it('uses local development defaults', () => {
     expect(readConfig({})).toEqual({ host: '127.0.0.1', port: 3001 });
@@ -125,9 +125,10 @@ it('accepts only server-side keys and credential-free HTTPS help links for M11',
   expect(() => readSafetyOptions({ CVP_SAFETY_HELP_URL: 'http://help.invalid' })).toThrow('https://');
 });
 
-it('keeps M12 disabled by default and in production, and gates guest reading separately', () => {
+it('keeps M12 disabled by default including production, and gates guest reading separately', () => {
   expect(readCommunityChatOptions({ NODE_ENV: 'test' })).toEqual({ enabled: false, guestRead: false });
-  expect(readCommunityChatOptions({ NODE_ENV: 'production', CVP_COMMUNITY_CHAT: 'true' })).toEqual({ enabled: false, guestRead: false });
+  expect(readCommunityChatOptions({ NODE_ENV: 'production' })).toEqual({ enabled: false, guestRead: false });
+  expect(readCommunityChatOptions({ NODE_ENV: 'production', CVP_COMMUNITY_CHAT: 'true' })).toEqual({ enabled: true, guestRead: false });
   expect(readCommunityChatOptions({ NODE_ENV: 'test', CVP_COMMUNITY_CHAT: 'true' })).toEqual({ enabled: true, guestRead: false });
   expect(readCommunityChatOptions({ NODE_ENV: 'test', CVP_COMMUNITY_CHAT: 'true', CVP_COMMUNITY_CHAT_GUEST_READ: 'true' }))
     .toEqual({ enabled: true, guestRead: true });
