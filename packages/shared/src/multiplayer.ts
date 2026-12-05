@@ -5,14 +5,43 @@ export const MULTIPLAYER_SESSION_PATH = '/api/multiplayer/session';
 export const MULTIPLAYER_JOIN_PATH = '/api/multiplayer/join';
 export const MULTIPLAYER_CAPACITY = 12;
 export const MULTIPLAYER_PORTAL_PADDING = 22;
-export const MULTIPLAYER_MAPS = ['campus-cvp', 'room-lobby'] as const;
+export const MULTIPLAYER_MAPS = ['campus-cvp', 'room-lobby', 'room-corridor', 'room-library'] as const;
 
 export type MultiplayerMapId = typeof MULTIPLAYER_MAPS[number];
 export type MultiplayerAppearance = AccountProfile['appearance'];
-export const MULTIPLAYER_PORTALS: Record<MultiplayerMapId, string> = {
-  'campus-cvp': 'portal-lobby',
-  'room-lobby': 'exit-campus',
-};
+export type MultiplayerFloor = 1 | 2 | 3;
+export const MULTIPLAYER_ROOMS = {
+  'campus-cvp': { mapId: 'campus-cvp', floor: 1 },
+  'room-lobby': { mapId: 'room-lobby', floor: 1 },
+  'room-corridor-f1': { mapId: 'room-corridor', floor: 1 },
+  'room-corridor-f2': { mapId: 'room-corridor', floor: 2 },
+  'room-corridor-f3': { mapId: 'room-corridor', floor: 3 },
+  'room-library': { mapId: 'room-library', floor: 2 },
+} as const satisfies Record<string, { mapId: MultiplayerMapId; floor: MultiplayerFloor }>;
+export type MultiplayerRoomId = keyof typeof MULTIPLAYER_ROOMS;
+
+export function isMultiplayerRoomId(value: unknown): value is MultiplayerRoomId {
+  return typeof value === 'string' && Object.hasOwn(MULTIPLAYER_ROOMS, value);
+}
+
+export function isMultiplayerFloor(value: unknown): value is MultiplayerFloor {
+  return value === 1 || value === 2 || value === 3;
+}
+
+export function isMultiplayerStair(name: string) {
+  return /^(?:lobby-stairs-|corridor-stairs-|corridor-spiral-)/.test(name);
+}
+
+export function isOpenMultiplayerPortal(mapId: MultiplayerMapId, name: string) {
+  switch (mapId) {
+    case 'campus-cvp': return ['portal-lobby', 'portal-corridor', 'portal-lab'].includes(name);
+    case 'room-lobby': return isMultiplayerStair(name)
+      || ['exit-campus', 'lobby-to-library', 'to-corridor-west', 'to-corridor-east'].includes(name);
+    case 'room-corridor': return isMultiplayerStair(name)
+      || ['corridor-to-lobby', 'corridor-to-library', 'corridor-to-campus'].includes(name);
+    case 'room-library': return ['exit-lobby', 'exit-corridor'].includes(name);
+  }
+}
 
 export interface MovementIntent {
   seq: number;
@@ -28,11 +57,13 @@ export interface MultiplayerPlayer {
   appearance: MultiplayerAppearance;
   direction: 'up' | 'down' | 'left' | 'right';
   moving: boolean;
+  seated?: boolean;
 }
 
 export interface MultiplayerSnapshot {
   version: typeof MULTIPLAYER_VERSION;
   mapId: MultiplayerMapId;
+  floor?: MultiplayerFloor;
   selfId: string;
   players: MultiplayerPlayer[];
 }
@@ -91,13 +122,17 @@ function isPlayer(value: unknown): value is MultiplayerPlayer {
     && typeof value.alias === 'string' && /^Khách [\dA-F]{8}$/.test(value.alias)
     && isMultiplayerAppearance(value.appearance)
     && (value.direction === 'up' || value.direction === 'down' || value.direction === 'left' || value.direction === 'right')
-    && typeof value.moving === 'boolean';
+    && typeof value.moving === 'boolean'
+    && (value.seated === undefined || typeof value.seated === 'boolean');
 }
 
 export function isMultiplayerSnapshot(value: unknown): value is MultiplayerSnapshot {
   if (!isMultiplayerRecord(value) || value.version !== MULTIPLAYER_VERSION || !isMultiplayerMapId(value.mapId)
     || !isPublicId(value.selfId) || !Array.isArray(value.players)
     || value.players.length > MULTIPLAYER_CAPACITY || !value.players.every(isPlayer)) return false;
+  const floor = value.floor ?? (value.mapId === 'room-library' ? 2 : 1);
+  if ((value.mapId === 'room-corridor' && !isMultiplayerFloor(value.floor))
+    || !Object.values(MULTIPLAYER_ROOMS).some(room => room.mapId === value.mapId && room.floor === floor)) return false;
   return value.players.some(player => player.id === value.selfId);
 }
 
@@ -107,7 +142,7 @@ function isSeatPart(value: unknown): value is string {
 
 export function isMultiplayerSeatReservation(value: unknown): value is MultiplayerSeatReservation {
   return isMultiplayerRecord(value) && isSeatPart(value.sessionId) && isMultiplayerRecord(value.room)
-    && isSeatPart(value.room.roomId) && isSeatPart(value.room.processId) && isMultiplayerMapId(value.room.name)
+    && isSeatPart(value.room.roomId) && isSeatPart(value.room.processId) && isMultiplayerRoomId(value.room.name)
     && typeof value.room.clients === 'number' && Number.isInteger(value.room.clients)
     && value.room.clients >= 0 && value.room.clients <= MULTIPLAYER_CAPACITY
     && value.room.maxClients === MULTIPLAYER_CAPACITY

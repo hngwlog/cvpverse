@@ -374,6 +374,10 @@ export function GameViewport({
 
   function pickStairDestination(targetMapId: string, spawnName: string, nextCtx?: Partial<RoomContext>) {
     setStairsOpen(false);
+    if (multiplayer) {
+      if (targetMapId === 'room-corridor' && nextCtx?.floor) gameRef.current?.setFloor(nextCtx.floor);
+      return;
+    }
     if (targetMapId === room.mapId && nextCtx?.floor && room.kind === 'corridor') {
       gameRef.current?.setFloor(nextCtx.floor);
       return;
@@ -518,7 +522,7 @@ export function GameViewport({
                 Đại sảnh
               </button>
             )}
-            {room.kind === 'library' && (
+            {!multiplayer && room.kind === 'library' && (
               <>
                 <button
                   type="button"
@@ -546,7 +550,7 @@ export function GameViewport({
               </button>
             )}
           </div>
-          {room.kind === 'corridor' && (
+          {!multiplayer && room.kind === 'corridor' && (
             <div className="classroom-switcher" role="group" aria-label="Chọn tầng và khu nhà học">
               {([1, 2, 3] as ReadonlyArray<FloorNumber>).map(floorNum => (
                 <button
@@ -850,6 +854,7 @@ export function GameViewport({
               <strong>Tầng 1 · Khối 12</strong>
               <small>12A1–12A15 · ĐT Lý, ĐT Toán &amp; Tin 3–4</small>
             </button>
+            {!multiplayer && <>
             <button
               type="button"
               className="stair-card"
@@ -882,6 +887,7 @@ export function GameViewport({
               <strong>Ra sân trường CVP ↗</strong>
               <small>Quay về khuôn viên ngoài trời</small>
             </button>
+            </>}
           </div>
           )}
         </div>

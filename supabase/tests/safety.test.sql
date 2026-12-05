@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(39);
+select plan(42);
 
 insert into auth.users (id, aud, role) values
   ('51000000-0000-4000-8000-000000000001', 'authenticated', 'authenticated'),
@@ -142,6 +142,16 @@ select public.cvp_safety('report', null,
 select is(public.cvp_safety('report', null,
   '{"reporter":"guest:1111111111111111","subject":"guest:2222222222222222","reason":"spam","mapId":"room-lobby","targetAlias":"Khách 22222222"}'),
   '{"error":"rate_limit"}'::jsonb, 'guest report rate limiting is enforced in the database');
+
+select is(public.cvp_safety('report', null,
+  '{"reporter":"guest:3333333333333333","subject":"guest:2222222222222222","reason":"spam","mapId":"room-corridor","targetAlias":"Khách 22222222"}'),
+  '{"ok":true}'::jsonb, 'R1 corridor source is accepted');
+select is(public.cvp_safety('report', null,
+  '{"reporter":"guest:3333333333333333","subject":"guest:2222222222222222","reason":"spam","mapId":"room-library","targetAlias":"Khách 22222222"}'),
+  '{"ok":true}'::jsonb, 'R1 library source is accepted');
+select is(public.cvp_safety('report', null,
+  '{"reporter":"guest:3333333333333333","subject":"guest:2222222222222222","reason":"spam","mapId":"room-dorm-room","targetAlias":"Khách 22222222"}'),
+  '{"error":"invalid"}'::jsonb, 'unreleased maps remain rejected');
 
 reset role;
 select * from finish();

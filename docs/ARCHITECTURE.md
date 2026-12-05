@@ -65,3 +65,7 @@ Dữ liệu an toàn nằm trong schema riêng có RLS và không cấp bảng c
 HUD React giữ kênh và bản nháp trong phiên chơi, độc lập với cảnh Phaser và phòng Colyseus. Khi mở, HUD lấy snapshot đã lọc tối đa 50 tin qua Express khoảng mỗi 3 giây; đây là một kênh chung chứ không thuê bao phòng hay định vị người chơi. Mỗi lần đọc/gửi kiểm tra lại phiên M09/M11 (hoặc phiên Khách M10 chỉ đọc đã được bật riêng), rồi PostgreSQL kiểm tra lại quyền tài khoản, lọc quan hệ và giới hạn thao tác. Snapshot thay thế luồng cũ; lần thử lại một lần gửi giữ mã idempotency, khác với mã công khai của tin. Không giữ hàng gửi tự động khi mất mạng.
 
 Chat lưu trong schema M11 riêng; báo cáo tái dùng hàng đợi và quyết định M11, có tham chiếu đến tin thay vì sao chép nội dung. Chỉ bật bằng cờ dev/test, mặc định tắt; xem [QA M12](./qa/M12.md) và [lưu giữ thử nghiệm](./PRIVACY_AND_SAFETY.md#quy-trình-m12-thử-nội-bộ-chưa-duyệt-beta).
+
+## R1 — Định tuyến realtime theo tầng
+
+R1 đăng ký sáu phòng Colyseus cố định cho sân, sảnh, ba tầng hành lang và thư viện T2. Registry chia sẻ ánh xạ tên phòng sang map/tầng; server chỉ mở danh sách cổng R1 và lấy va chạm, spawn, ghế từ Tiled. Chuyển cảnh giữ occupant nguồn trong lúc đặt chỗ; chỉ sau khi socket đích xác nhận vào phòng thì server xóa occupant nguồn trước khi phát snapshot đích. Client kiểm map trước khi kết nối, chờ snapshot đích rồi đổi cảnh; hủy chỗ chưa xác nhận nếu lỗi mà nguồn còn kết nối. Quyền nhắm moderator theo đúng phòng chứ không chỉ map. Xem [QA R1](./qa/R1.md).

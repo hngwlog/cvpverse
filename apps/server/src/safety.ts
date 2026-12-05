@@ -1,7 +1,7 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import type { Express, Request, Response } from 'express';
 import {
-  ACCOUNT_CONTEXT_HEADER, COMMUNITY_CHAT_PATH, SAFETY_DECISIONS, SAFETY_DECISION_REASONS, SAFETY_RELATIONSHIPS, SAFETY_REPORT_REASONS,
+  ACCOUNT_CONTEXT_HEADER, COMMUNITY_CHAT_PATH, MULTIPLAYER_ROOMS, SAFETY_DECISIONS, SAFETY_DECISION_REASONS, SAFETY_RELATIONSHIPS, SAFETY_REPORT_REASONS,
   isAccountId, isChatText, isMultiplayerRecord, isMultiplayerToken,
 } from '@cvpverse/shared';
 import { publicChatSnapshot, readChatGuest, readChatInput } from './chat.js';
@@ -304,7 +304,7 @@ export function registerSafetyRoutes(
     if (body.action === 'report') {
       if (!allowed(`report:${peer.subject}`, 5)) return fail(response, 429);
       const result = await store.call('report', session?.userId ?? null, {
-        revision: session?.revision, reporter: peer.subject, subject: target.subject, mapId: peer.placement.mapId,
+        revision: session?.revision, reporter: peer.subject, subject: target.subject, mapId: MULTIPLAYER_ROOMS[peer.placement.roomId].mapId,
         targetAlias: target.alias, reason: body.reason,
       });
       if (!accept(result, response)) return;

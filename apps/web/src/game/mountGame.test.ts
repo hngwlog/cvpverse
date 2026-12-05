@@ -378,7 +378,7 @@ describe('game scene lifecycle', () => {
 
     expect(handle.enterRoom('room-lobby', 'from-campus')).toBe(false);
     handle.triggerInteract();
-    expect(mock.interact).toHaveBeenCalledOnce();
+    expect(mock.interact).toHaveBeenCalledExactlyOnceWith({ portal: 'portal-lobby' });
     expect(mock.sceneStart).not.toHaveBeenCalled();
     const lobbySelf = { ...self, x: 512, y: 428 };
     mock.onlineSnapshot = { ...snapshot, mapId: 'room-lobby', players: [lobbySelf] };
@@ -391,8 +391,26 @@ describe('game scene lifecycle', () => {
     lobby.update(180, 16);
     expect(onRoomChange).toHaveBeenLastCalledWith(expect.objectContaining({ mapId: 'room-lobby' }), expect.anything());
     expect(mock.position).toHaveBeenLastCalledWith(512, 428);
-    mock.onlineSnapshot = null;
+    const corridorSelf = { ...self, x: 160, y: 652 };
+    mock.onlineSnapshot = { ...snapshot, mapId: 'room-corridor', floor: 2, players: [corridorSelf, peer] };
     lobby.update(196, 16);
+    const secondFloor = campus();
+    secondFloor.create();
+    secondFloor.update(212, 16);
+    expect(onRoomChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ mapId: 'room-corridor' }), expect.objectContaining({ floor: 2 }),
+    );
+    mock.onlineSnapshot = { ...snapshot, mapId: 'room-corridor', floor: 3, players: [corridorSelf] };
+    secondFloor.update(228, 16);
+    expect(mock.sceneStart).toHaveBeenLastCalledWith('Preload');
+    const thirdFloor = campus();
+    thirdFloor.create();
+    thirdFloor.update(244, 16);
+    expect(onRoomChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ mapId: 'room-corridor' }), expect.objectContaining({ floor: 3 }),
+    );
+    mock.onlineSnapshot = null;
+    thirdFloor.update(260, 16);
     expect(mock.stop).toHaveBeenCalled();
     expect(onError).not.toHaveBeenCalled();
     handle.destroy();

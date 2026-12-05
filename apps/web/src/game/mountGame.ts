@@ -1,4 +1,4 @@
-import { isMultiplayerMapId, MULTIPLAYER_PORTAL_PADDING, MULTIPLAYER_PORTALS } from '@cvpverse/shared';
+import { isMultiplayerMapId, MULTIPLAYER_PORTAL_PADDING, isOpenMultiplayerPortal } from '@cvpverse/shared';
 import Phaser from 'phaser';
 import type { PlayerAppearance } from '../playerProfile';
 import type { SeasonThemeId } from '../seasonTheme';
@@ -334,7 +334,13 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
   }
 
   function setFloor(floor: FloorNumber) {
-    if (destroyed || failed || isMultiplayer) return;
+    if (destroyed || failed) return;
+    if (isMultiplayer) {
+      if (nearestPrompt?.kind === 'portal' && nearestPrompt.isStairs) {
+        multiplayer?.interact({ portal: nearestPrompt.id, floor });
+      }
+      return;
+    }
     currentFloor = floor;
     callbacks.onNotice?.(null);
     callbacks.onRoomChange?.(currentRoom, {
@@ -376,9 +382,18 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
   function triggerInteract() {
     if (destroyed || failed || !active) return;
     if (isMultiplayer) {
-      if (nearestPrompt?.kind === 'portal') {
+      const snapshot = multiplayer?.snapshot;
+      const self = snapshot?.players.find(player => player.id === snapshot.selfId);
+      if (self?.seated) {
+        multiplayer?.interact({ stand: true });
+      } else if (nearestPrompt?.kind === 'seat') {
         clearInput();
-        multiplayer?.interact();
+        multiplayer?.interact({ seat: nearestPrompt.id });
+      } else if (nearestPrompt?.kind === 'portal') {
+        clearInput();
+        if (nearestPrompt.isStairs) {
+          callbacks.onStairsOpen?.(currentRoom, { floor: currentFloor, slot: currentSlot });
+        } else multiplayer?.interact({ portal: nearestPrompt.id });
       }
       return;
     }
@@ -698,7 +713,13 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
     }
     private updateInteraction(position: Vector) {
       if (isMultiplayer) {
-        nearestPrompt = findNearestInteraction(position, this.portals, [], 1, MULTIPLAYER_PORTAL_PADDING);
+        const snapshot = multiplayer?.snapshot;
+        if (snapshot?.players.some(player => player.id === snapshot.selfId && player.seated)) {
+          nearestPrompt = null;
+          emitInteraction({ kind: 'stand', id: 'seat', actionLabel: 'Đứng dậy' });
+          return;
+        }
+        nearestPrompt = findNearestInteraction(position, this.portals, this.seats, currentFloor, MULTIPLAYER_PORTAL_PADDING);
         emitInteraction(nearestPrompt && {
           kind: nearestPrompt.kind,
           id: nearestPrompt.id,
@@ -778,8 +799,8 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
       this.grid = createCollisionGrid(this.world, getLayer(activeMap, 'Collision').objects ?? []);
       this.portals = extractPortals(getLayer(activeMap, 'Portals').objects);
       if (isMultiplayer && isMultiplayerMapId(currentMapId)) {
-        const portalName = MULTIPLAYER_PORTALS[currentMapId];
-        this.portals = this.portals.filter(portal => portal.name === portalName);
+        const onlineMapId = currentMapId;
+        this.portals = this.portals.filter(portal => isOpenMultiplayerPortal(onlineMapId, portal.name));
       }
       const interactionObjects = getLayer(activeMap, 'Interactions').objects ?? [];
       this.seats = extractSeats(interactionObjects);
@@ -1135,15 +1156,19 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
         this.hideOnlinePlayers();
         return;
       }
-      if (snapshot.mapId !== currentMapId) {
+      const floor = snapshot.floor ?? (snapshot.mapId === 'room-library' ? 2 : 1);
+      if (snapshot.mapId !== currentMapId || floor !== currentFloor) {
         this.hideOnlinePlayers();
         try {
-          map = loadMap(snapshot.mapId);
+          if (snapshot.mapId !== currentMapId) map = loadMap(snapshot.mapId);
         } catch (error) {
           fail(error);
           return;
         }
         currentMapId = snapshot.mapId;
+        currentFloor = floor;
+        nearestPrompt = null;
+        emitInteraction(null);
         currentRoom = getRoomDefinition(currentMapId);
         callbacks.onLandmark?.(null);
         sceneHandle?.reloadMap();
@@ -1363,6 +1388,7 @@ export function mountGame(container: HTMLElement, callbacks: Callbacks): GameHan
   }
   if (isMultiplayer) {
     multiplayer = connectMultiplayer(callbacks.playerAppearance, status => callbacks.onMultiplayerStatus?.(status), {
+      prepareMap: loadMap,
       accountId: callbacks.multiplayerAccountId,
       onRoster: callbacks.onRoomSafetyRoster,
     });

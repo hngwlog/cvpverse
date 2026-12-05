@@ -1,6 +1,7 @@
 import {
   ACCOUNT_CONTEXT_HEADER, SAFETY_REVOKED_CLOSE_CODE,
-  isMultiplayerRecord,
+  isMultiplayerRecord, MULTIPLAYER_ROOMS, isMultiplayerRoomId,
+  type MultiplayerMapId, type MultiplayerFloor,
   isMultiplayerSeatReservation,
   isMultiplayerSnapshot,
   isMultiplayerToken,
@@ -29,7 +30,7 @@ export interface MultiplayerConnection {
   readonly snapshot: MultiplayerSnapshot | null;
   sendInput: (input: Vector) => void;
   stop: () => void;
-  interact: () => void;
+  interact: (request?: { portal: string; floor?: MultiplayerFloor } | { seat: string } | { stand: true }) => void;
   submitSafety: (target: string, input: RoomSafetyAction) => Promise<void>;
   getGuestChatToken: () => string | undefined;
   close: () => void;
@@ -81,7 +82,7 @@ async function dial(
 export function connectMultiplayer(
   appearance: PlayerAppearance | undefined,
   onStatus: (status: MultiplayerStatus) => void,
-  options: { accountId?: string; onRoster?: (roster: RoomSafetyRoster | null) => void } = {},
+  options: { accountId?: string; prepareMap?: (map: MultiplayerMapId) => void; onRoster?: (roster: RoomSafetyRoster | null) => void } = {},
 ): MultiplayerConnection {
   const endpoint = new URL('/multiplayer', window.location.href);
   endpoint.protocol = endpoint.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -145,7 +146,7 @@ export function connectMultiplayer(
     else if (!pending) retry();
   }
 
-  function listen(next: Room<unknown>) {
+  function listen(next: Room<unknown>, arrival?: MultiplayerSnapshot) {
     room = next;
     sequence = 0;
     lastSent = STOP;
@@ -156,11 +157,12 @@ export function connectMultiplayer(
     };
     watchSnapshots();
     next.onLeave(code => drop(next, code));
-    next.onMessage<unknown>('snapshot', data => {
-      if (room !== next || pending || !isMultiplayerSnapshot(data)) return;
+    function receiveSnapshot(data: unknown) {
+      if (room !== next || !isMultiplayerSnapshot(data)) return;
       const self = data.players.find(player => player.id === data.selfId);
       if (!self) return;
       watchSnapshots();
+      if (pending) return;
       snapshot = data;
       if (options.onRoster) {
         // Avoid a React update on every movement snapshot.
@@ -173,7 +175,9 @@ export function connectMultiplayer(
       }
       retryCount = 0;
       report(notice && performance.now() < notice.until ? notice.message : `Đã kết nối · ${self.alias}`, data.players.length - 1);
-    });
+    }
+    next.onMessage<unknown>('snapshot', receiveSnapshot);
+    if (arrival) receiveSnapshot(arrival);
     next.onMessage<unknown>('transfer', data => {
       if (room !== next || pending || !isMultiplayerRecord(data) || !isMultiplayerSeatReservation(data.reservation)) return;
       void transfer(next, data.reservation);
@@ -263,20 +267,50 @@ export function connectMultiplayer(
   async function transfer(source: Room<unknown>, reservation: MultiplayerSeatReservation) {
     pending = true;
     notice = undefined;
-    clearSnapshot();
     report('Đang chuyển phòng…');
     const { signal, dispose } = signalForAttempt();
+    let destination: Room<unknown> | undefined;
     try {
-      const next = await dial(client, reservation, signal);
-      if (signal.aborted || restricted) {
-        next.connection.close();
-        throw new Error('Transfer cancelled');
-      }
-      listen(next);
+      if (!isMultiplayerRoomId(reservation.room.name)) throw new Error('Unknown destination');
+      const location = MULTIPLAYER_ROOMS[reservation.room.name];
+      options.prepareMap?.(location.mapId);
+      const next = destination = await dial(client, reservation, signal);
+      signal.throwIfAborted();
+      const arrival = await new Promise<MultiplayerSnapshot>((resolve, reject) => {
+        function cleanup() {
+          unsubscribe();
+          signal.removeEventListener('abort', abort);
+          next.onLeave.remove(left);
+        }
+        function abort() { cleanup(); reject(signal.reason); }
+        function left(code: number) {
+          if (code === SAFETY_REVOKED_CLOSE_CODE) restrict();
+          cleanup();
+          reject(new Error('Destination disconnected'));
+        }
+        const unsubscribe: () => void = next.onMessage<unknown>('snapshot', data => {
+          if (!isMultiplayerSnapshot(data) || data.mapId !== location.mapId
+            || (data.floor ?? location.floor) !== location.floor) return;
+          cleanup();
+          resolve(data);
+        });
+        signal.addEventListener('abort', abort, { once: true });
+        next.onLeave(left);
+      });
+      if (restricted) throw new Error('Transfer cancelled');
+      signal.throwIfAborted();
+      clearSnapshot();
+      pending = false;
+      listen(next, arrival);
       if (source.connection.isOpen) source.connection.close();
     } catch {
-      drop(source);
-      retry();
+      destination?.connection.close();
+      if (!lifetime.signal.aborted && !restricted && room === source && source.connection.isOpen) {
+        source.send('cancel-transfer', reservation.sessionId);
+        const message = 'Không thể đổi phòng. Bạn vẫn ở phòng hiện tại.';
+        notice = { message, until: performance.now() + 4_000 };
+        report(message, Math.max(0, (snapshot?.players.length ?? 1) - 1));
+      } else retry();
     } finally {
       dispose();
       pending = false;
@@ -299,11 +333,12 @@ export function connectMultiplayer(
     get snapshot() { return snapshot; },
     sendInput,
     stop: () => sendInput(STOP),
-    interact() {
+    interact(request) {
       const now = performance.now();
       if (!room?.connection.isOpen || !snapshot || pending || now - lastInteractionAt < 500) return;
       lastInteractionAt = now;
-      room.send('interact');
+      if (request) room.send('interact', request);
+      else room.send('interact');
     },
     async submitSafety(target, input) {
       if (!token || !room?.connection.isOpen || !snapshot || pending) {

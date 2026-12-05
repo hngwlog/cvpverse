@@ -79,7 +79,7 @@ Chuỗi này bổ sung M10–M12 và M19–M20, không đánh dấu các mốc �
 | ID | Phạm vi | Cổng hoàn thành | Trạng thái |
 |---|---|---|---|
 | R0 | Kiểm kê và chốt ma trận online | Đủ bản đồ, cổng, tầng, tương tác, ngoại lệ và đường kiểm thử | Đã lập; [QA R0](./qa/R0.md), chờ maintainer rà soát |
-| R1 | Nền tảng và cụm sân–sảnh–hành lang–thư viện | Room key theo map/tầng/phòng; giao dịch chuyển phòng giữ nguồn nếu đích lỗi/đầy; thử reconnect, tất cả cầu thang, lối thư viện và ghế của cụm | Chưa triển khai (baseline M10 chỉ sân/sảnh) |
+| R1 | Nền tảng và cụm sân–sảnh–hành lang–thư viện | Room key theo map/tầng/phòng; giao dịch chuyển phòng giữ nguồn nếu đích lỗi/đầy; thử reconnect, tất cả cầu thang, lối thư viện và ghế của cụm | Đã triển khai cục bộ; [chờ QA thủ công và migration DB thử nghiệm](./qa/R1.md) |
 | R2 | Phòng học, phòng Tin, phòng chờ, lab | Từng cửa/tầng từ ma trận, cả lối về, ghế, phòng dùng lại mẫu không thấy nhau; kiểm lại R1 | Chưa triển khai |
 | R3 | Nhà ăn, nhà đa năng, bể bơi; tương tác công khai còn lại | Đủ đường từ sân và giữa nhà đa năng/bể, tương tác cho phép; từ chối KTX/B1 và mọi lối tắt; kiểm lại R1/R2 | Chưa triển khai |
 | R4 | Staging riêng và vận hành | Production build/Node production; kiểm HTTP đặt chỗ, Origin, WSS qua tuyến Cloudflare/Fly; cờ tắt multiplayer/chat riêng, rollback phiên bản và cấu hình, tài khoản thử tách biệt. Chỉ thao tác từ xa khi được phê duyệt | Chưa triển khai, chưa kiểm chứng |

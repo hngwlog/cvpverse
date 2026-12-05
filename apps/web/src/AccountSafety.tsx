@@ -19,6 +19,9 @@ const queueDate = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeSty
 const reportSource = {
   'campus-cvp': 'Sân trường',
   'room-lobby': 'Đại sảnh chính',
+  'room-corridor': 'Hành lang khu học tập',
+  'room-library': 'Thư viện',
+
   'community-chat': 'Chat · Sân trường CVP',
 };
 

@@ -7,6 +7,8 @@ import {
   isMultiplayerRecord, isMultiplayerSeatReservation, isMultiplayerSnapshot, isMultiplayerToken,
   type MultiplayerSeatReservation, type MultiplayerSnapshot,
 } from '@cvpverse/shared';
+import { findPath, type Vector } from '@cvpverse/shared/movement';
+import { loadMultiplayerMaps } from '../src/multiplayerMaps.js';
 import { createApp } from '../src/app.js';
 import { createMultiplayer } from '../src/multiplayer.js';
 
@@ -197,6 +199,91 @@ describe('M10 guest rooms over HTTP and WebSocket', () => {
     }
   }, 15_000);
 
+  it('isolates corridor floors, arbitrates a seat, and lets the source continue after a cancelled transfer', async () => {
+    const stagedMaps = loadMultiplayerMaps();
+    let seq = 0;
+    async function walk(client: TestRoom, goal: Vector) {
+      const snapshot = client.read();
+      const start = self(snapshot);
+      const map = snapshot && stagedMaps.get(snapshot.mapId);
+      if (!start || !map) throw new Error('Missing starting snapshot or map');
+      const path = findPath(start, goal, map.grid);
+      if (!path.length) throw new Error('Missing path to ' + JSON.stringify(goal));
+      for (const point of path) {
+        await vi.waitFor(() => {
+          const current = self(client.read());
+          if (!current) throw new Error('Snapshot unavailable');
+          const x = point.x - current.x;
+          const y = point.y - current.y;
+          const distance = Math.hypot(x, y);
+          if (distance <= 8) return;
+          client.room.send('intent', { seq: ++seq, x: x / distance, y: y / distance });
+          throw new Error('Walking to ' + JSON.stringify(point));
+        }, { timeout: 7000, interval: 50 });
+      }
+      client.room.send('intent', { seq: ++seq, x: 0, y: 0 });
+    }
+
+    async function transfer(client: TestRoom, portal: string, floor?: 1 | 2 | 3) {
+      const reservation = nextTransfer(client.room);
+      client.room.send('interact', floor ? { portal, floor } : { portal });
+      return reservation;
+    }
+
+    const a = await connect((await admission()).seat);
+    const b = await connect((await admission()).seat);
+    await Promise.all([readSnapshot(a, 2), readSnapshot(b, 2)]);
+    await Promise.all([walk(a, { x: 1092, y: 1696 }), walk(b, { x: 1092, y: 1696 })]);
+
+    const failedSeat = await transfer(a, 'portal-lobby');
+    a.room.send('cancel-transfer', failedSeat.sessionId);
+    const aId = (await readSnapshot(a, 2)).selfId;
+    expect(a.read()?.mapId).toBe('campus-cvp');
+    const lobbyA = await connect(await transfer(a, 'portal-lobby'));
+    const lobbyB = await connect(await transfer(b, 'portal-lobby'));
+    await Promise.all([readSnapshot(lobbyA, 2), readSnapshot(lobbyB, 2)]);
+    await Promise.all([walk(lobbyA, { x: 448, y: 320 }), walk(lobbyB, { x: 448, y: 320 })]);
+
+    lobbyA.room.send('interact', { seat: 'seat-lobby-2' });
+    await vi.waitFor(() => expect(self(lobbyA.read())).toMatchObject({ seated: true, x: 448, y: 304 }));
+    lobbyB.room.send('interact', { seat: 'seat-lobby-2' });
+    await wait(200);
+    expect(self(lobbyB.read())?.seated).toBeUndefined();
+    lobbyA.room.send('interact', { stand: true });
+    await vi.waitFor(() => expect(self(lobbyA.read())?.seated).toBeUndefined());
+
+    await Promise.all([walk(lobbyA, { x: 128, y: 224 }), walk(lobbyB, { x: 128, y: 224 })]);
+    const invalid = vi.fn();
+    const off = lobbyA.room.onMessage('transfer', invalid);
+    lobbyA.room.send('interact', { portal: 'lobby-stairs-west', floor: 4 });
+    await wait(150);
+    expect(invalid).not.toHaveBeenCalled();
+    off();
+
+    const floorA = await connect(await transfer(lobbyA, 'lobby-stairs-west', 2));
+    const floorB = await connect(await transfer(lobbyB, 'lobby-stairs-west', 3));
+    expect(await readSnapshot(floorA, 1)).toMatchObject({ selfId: aId, mapId: 'room-corridor', floor: 2 });
+    expect(await readSnapshot(floorB, 1)).toMatchObject({ mapId: 'room-corridor', floor: 3 });
+    await walk(floorB, { x: 132, y: 652 });
+    const sameFloor = await connect(await transfer(floorB, 'corridor-stairs-west', 2));
+    expect(await readSnapshot(sameFloor, 2)).toMatchObject({ mapId: 'room-corridor', floor: 2 });
+    expect((await readSnapshot(floorA, 2)).players.some(player => player.id !== aId)).toBe(true);
+
+    const libraryGuest = await connect((await admission()).seat);
+    await readSnapshot(libraryGuest, 1);
+    await walk(libraryGuest, { x: 1092, y: 1696 });
+    const lobbyVisitor = await connect(await transfer(libraryGuest, 'portal-lobby'));
+    await readSnapshot(lobbyVisitor, 1);
+    await walk(lobbyVisitor, { x: 512, y: 140 });
+    const library = await connect(await transfer(lobbyVisitor, 'lobby-to-library'));
+    expect(await readSnapshot(library, 1)).toMatchObject({ mapId: 'room-library', floor: 2 });
+    await walk(library, { x: 104, y: 282 });
+    const corridorAgain = await connect(await transfer(library, 'exit-corridor'));
+    expect(await readSnapshot(corridorAgain, 3)).toMatchObject({ mapId: 'room-corridor', floor: 2 });
+    const roundTrip = await connect(await transfer(corridorAgain, 'corridor-to-library'));
+    expect(await readSnapshot(roundTrip, 1)).toMatchObject({ mapId: 'room-library', floor: 2 });
+  }, 40_000);
+
   it('caps concurrent seats, keeps HTTP healthy, releases disconnected slots and drops message floods', async () => {
     const admissions = await Promise.all(Array.from({ length: MULTIPLAYER_CAPACITY }, admission));
     const participants = await Promise.all(admissions.map(({ seat }) => connect(seat)));
@@ -214,6 +301,45 @@ describe('M10 guest rooms over HTTP and WebSocket', () => {
     const replacement = await connect((await admission()).seat);
     await readSnapshot(replacement, MULTIPLAYER_CAPACITY);
   });
+
+  it('keeps the guest in the source when the destination is full', async () => {
+    const admitted = await Promise.all(Array.from({ length: MULTIPLAYER_CAPACITY }, admission));
+    const clients = await Promise.all(admitted.map(({ seat }) => connect(seat)));
+    async function approachLobby(group: TestRoom[]) {
+      let seq = 0;
+      const walking = setInterval(() => {
+        seq += 1;
+        for (const client of group) client.room.send('intent', { seq, x: 0, y: -1 });
+      }, 80);
+      try {
+        await vi.waitFor(() => {
+          for (const client of group) expect(self(client.read())?.y).toBeLessThanOrEqual(1704);
+        }, { timeout: 5000 });
+      } finally {
+        clearInterval(walking);
+        for (const client of group) client.room.send('intent', { seq: seq + 1, x: 0, y: 0 });
+      }
+    }
+    await approachLobby(clients);
+    const lobby = await Promise.all(clients.map(async ({ room }) => {
+      const seat = nextTransfer(room);
+      room.send('interact', { portal: 'portal-lobby' });
+      return connect(await seat);
+    }));
+    const witness = lobby[0];
+    if (!witness) throw new Error('Expected a full destination');
+    await readSnapshot(witness, MULTIPLAYER_CAPACITY);
+    const traveler = await connect((await admission()).seat);
+    const { selfId } = await readSnapshot(traveler, 1);
+    await approachLobby([traveler]);
+    const notice = vi.fn();
+    traveler.room.onMessage('notice', notice);
+    traveler.room.send('interact', { portal: 'portal-lobby' });
+    await vi.waitFor(() => expect(notice).toHaveBeenCalledWith({ code: 'full' }));
+    expect(await readSnapshot(traveler, 1)).toMatchObject({ mapId: 'campus-cvp', selfId });
+    expect(traveler.room.connection.isOpen).toBe(true);
+    expect(witness.read()?.players.some(player => player.id === selfId)).toBe(false);
+  }, 15_000);
 
   it('never publishes an unacknowledged handshake and releases the failed seat', async () => {
     const { seat, token } = await admission();

@@ -51,8 +51,13 @@ function fakeRoom() {
   };
   return {
     connection,
-    onMessage: (type: string, handler: (data: unknown) => void) => handlers.set(type, handler),
-    onLeave: (handler: (code?: number) => void) => { leave = handler; },
+    onMessage: (type: string, handler: (data: unknown) => void) => {
+      handlers.set(type, handler);
+      return () => handlers.delete(type);
+    },
+    onLeave: Object.assign((handler: (code?: number) => void) => { leave = handler; }, {
+      remove: (handler: (code?: number) => void) => { if (handler === leave) leave = undefined; },
+    }),
     send: vi.fn(),
     emit: (type: string, data: unknown) => handlers.get(type)?.(data),
     disconnect(code?: number) {
@@ -137,11 +142,36 @@ describe('guest multiplayer adapter', () => {
     expect(session.snapshot?.mapId).toBe('campus-cvp');
     expect(campus.connection.close).not.toHaveBeenCalled();
     campus.emit('transfer', { reservation: lobbySeat });
-    expect(session.snapshot).toBeNull();
+    expect(session.snapshot).toBe(campusSnapshot);
     await vi.advanceTimersByTimeAsync(0);
-    expect(campus.connection.close).toHaveBeenCalledOnce();
+    expect(campus.connection.close).not.toHaveBeenCalled();
     lobby.emit('snapshot', { ...campusSnapshot, mapId: 'room-lobby' });
+    await vi.advanceTimersByTimeAsync(0);
     expect(session.snapshot?.mapId).toBe('room-lobby');
+    expect(campus.connection.close).toHaveBeenCalledOnce();
+    expect(fetchSession).toHaveBeenCalledOnce();
+  });
+
+  it('cancels a failed destination without replacing the source session or avatar', async () => {
+    vi.useFakeTimers();
+    const campus = fakeRoom();
+    const lobby = fakeRoom();
+    sdk.reservations.mockResolvedValueOnce(campus).mockResolvedValueOnce(lobby);
+    const fetchSession = vi.fn().mockResolvedValueOnce(Response.json({ token, reservation: campusSeat }));
+    vi.stubGlobal('fetch', fetchSession);
+    const status = vi.fn();
+    session = connectMultiplayer(DEFAULT_APPEARANCE, status);
+    await vi.advanceTimersByTimeAsync(0);
+    campus.emit('snapshot', campusSnapshot);
+    campus.emit('transfer', { reservation: lobbySeat });
+    await vi.advanceTimersByTimeAsync(0);
+    lobby.disconnect(1008);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(campus.send).toHaveBeenLastCalledWith('cancel-transfer', lobbySeat.sessionId);
+    expect(campus.connection.close).not.toHaveBeenCalled();
+    expect(status).toHaveBeenLastCalledWith({ message: expect.stringContaining('vẫn ở phòng hiện tại'), peers: 0 });
+    expect(session.snapshot).toBe(campusSnapshot);
+    expect(session.getGuestChatToken()).toBe(token);
     expect(fetchSession).toHaveBeenCalledOnce();
   });
 
